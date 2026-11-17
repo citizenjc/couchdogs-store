@@ -36,6 +36,9 @@ cd "$steam_dir"
 runtime=$(mktemp -d /tmp/couchdogs-steam-XXXXXX)
 chmod 700 "$runtime"
 export XDG_RUNTIME_DIR=$runtime
+# Gamescope gives its children its own DISPLAY; steam-session tags our window
+# on this one so the screen sends touch into the nested display.
+export COUCHDOGS_OUTER_DISPLAY=$DISPLAY
 # -e: Steam integration (Steam sets the focus atoms of this Gamescope). 1080p
 # inside; the screen's Gamescope scales the window to the TV.
 # steam.sh restarts itself when the client asks (exit code 42, an update).

@@ -58,5 +58,6 @@ RUN dnf -y install gamescope-3.16.29-1.fc45 \
 
 COPY --chmod=755 start.sh /usr/local/bin/couchdogs-start
 COPY --chmod=755 keep-big-picture /usr/local/bin/keep-big-picture
+COPY --chmod=755 tag-input-display /usr/local/bin/tag-input-display
 COPY --chmod=755 steam-session /usr/local/bin/couchdogs-steam-session
 CMD ["/usr/local/bin/couchdogs-start"]

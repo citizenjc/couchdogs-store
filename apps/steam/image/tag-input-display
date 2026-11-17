@@ -1,0 +1,31 @@
+#!/bin/bash
+# Names the nested Gamescope's own X display on its window on the screen's
+# display (property COUCHDOGS_INPUT_DISPLAY), so the screen's couchdogs-input
+# sends a device's touch and mouse there (Couchdogs ADR 0028). Without it a
+# touch never reached Steam: the nested Gamescope puts SDL in relative mouse
+# mode while Steam hides its cursor, and then ignores every absolute move.
+# Our window is the one with Gamescope's class from this container's host name.
+# Usage: tag-input-display OUTER INNER (e.g. :0 :1).
+set -euo pipefail
+outer=$1
+inner=$2
+tries=${TAG_TRIES:-120}
+host=$(uname -n)
+
+for ((try = 0; try < tries; try++)); do
+    list=$(DISPLAY=$outer timeout 5 xprop -root GAMESCOPE_FOCUSABLE_WINDOWS 2> /dev/null) || list=""
+    # "= id, appid, pid, id, appid, pid, ..."; every third number is a window.
+    while read -r w; do
+        [[ -n $w ]] || continue
+        props=$(DISPLAY=$outer timeout 5 xprop -id "$w" WM_CLASS WM_CLIENT_MACHINE 2> /dev/null) || continue
+        grep -q '^WM_CLASS([A-Z_]*) = "gamescope"' <<< "$props" || continue
+        grep -qF "WM_CLIENT_MACHINE(STRING) = \"$host\"" <<< "$props" || continue
+        DISPLAY=$outer timeout 5 xprop -id "$w" -f COUCHDOGS_INPUT_DISPLAY 8s \
+            -set COUCHDOGS_INPUT_DISPLAY "$inner"
+        echo "couchdogs: touch and mouse go to $inner"
+        exit 0
+    done < <(sed 's/.*= //; s/,//g' <<< "$list" | awk '{for (i = 1; i <= NF; i += 3) print $i}')
+    sleep "${TAG_INTERVAL:-1}"
+done
+echo "couchdogs: no Gamescope window of ours on $outer, touch stays on the screen's display" >&2
+exit 1

@@ -1,7 +1,11 @@
 #!/bin/bash
 # Runs inside the nested Gamescope (DISPLAY is its own Xwayland): starts the
-# Big Picture keeper on that display, then becomes Steam. The keeper ends with
-# the container.
+# Big Picture keeper on that display and names it on our window on the
+# screen's display (COUCHDOGS_OUTER_DISPLAY, from start.sh) for touch, then
+# becomes Steam. The keeper ends with the container.
 set -euo pipefail
 keep-big-picture "$DISPLAY" &
+if [[ -n ${COUCHDOGS_OUTER_DISPLAY:-} ]]; then
+    tag-input-display "$COUCHDOGS_OUTER_DISPLAY" "$DISPLAY" &
+fi
 exec ./steam.sh "$@"
