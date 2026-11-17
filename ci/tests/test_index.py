@@ -5,7 +5,6 @@ keeps its published digest (so a merge does not rebuild the world), and a pull
 app has no way into the index without a built digest.
 """
 import gzip
-import io
 import json
 import shutil
 import tarfile
@@ -152,7 +151,7 @@ def test_plan_is_empty_when_nothing_changed(root):
 def test_plan_lists_a_new_app_and_never_a_host_built_one(root):
     matrix = index_mod.plan(root, REGISTRY, None)
     assert [entry["app"] for entry in matrix["include"]] == sorted(PULL_APPS)
-    assert matrix["include"][0]["image"] == f"{REGISTRY}/couchdogs-app-{sorted(PULL_APPS)[0]}"
+    assert matrix["include"][0]["image"] == f"{REGISTRY}/couchdogs-app-{min(PULL_APPS)}"
 
 
 def test_a_previous_index_of_another_version_is_refused(root, tmp_path):

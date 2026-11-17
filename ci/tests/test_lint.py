@@ -125,5 +125,6 @@ def test_main_exits_non_zero_with_one_line_per_problem(tmp_path, capsys):
 
 @pytest.mark.parametrize("app", sorted(p.name for p in (REPO / "apps").iterdir() if p.is_dir()))
 def test_every_app_in_this_repo_passes(app):
-    lines = [line for line in lint.problems(REPO) if line.startswith(f"apps/{app}/") or line.startswith(f"apps/{app}:")]
+    prefixes = (f"apps/{app}/", f"apps/{app}:")
+    lines = [line for line in lint.problems(REPO) if line.startswith(prefixes)]
     assert lines == []

@@ -58,14 +58,19 @@ def problems() -> list[str]:
     return lines
 
 
+def base_ref() -> str:
+    path = ROOT / "BASE_REF"
+    return path.read_text().strip() if path.is_file() else "missing"
+
+
 def main() -> int:
     lines = problems()
     for line in lines:
         print(line)
     if lines:
-        print(f"vendor/: {len(lines)} problem(s); BASE_REF is {(ROOT / 'BASE_REF').read_text().strip() if (ROOT / 'BASE_REF').is_file() else 'missing'}")
+        print(f"vendor/: {len(lines)} problem(s); BASE_REF is {base_ref()}")
         return 1
-    print(f"vendor/: {len(recorded())} files match SOURCES, base { (ROOT / 'BASE_REF').read_text().strip()}")
+    print(f"vendor/: {len(recorded())} files match SOURCES, base {base_ref()}")
     return 0
 
 
