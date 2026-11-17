@@ -113,6 +113,10 @@ new artifact is byte-identical to the published one apart from its serial (a
 README-only merge), it publishes nothing instead of making every host fetch
 the same recipes again.
 
+The serial is the run number, and a re-run of an older run keeps its number, so
+`ci/index.py` refuses a serial that is not newer than the published one: a
+re-run of an old run cannot move the store backwards. Re-run the newest run.
+
 The signing key pair lives in the repo secrets `COSIGN_PRIVATE_KEY` and
 `COSIGN_PASSWORD`; the matching public key is shipped in Couchdogs
 (`stack/runner/store.pub`). Signing uses cosign v3.1.4 with a signing config

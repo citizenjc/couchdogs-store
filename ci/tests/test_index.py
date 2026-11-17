@@ -128,6 +128,27 @@ def test_unchanged_source_keeps_the_published_image_and_size(root):
     assert [entry["image"] for entry in second["apps"]] == [entry["image"] for entry in first["apps"]]
 
 
+def test_a_serial_that_is_not_newer_is_refused(root):
+    # github.run_number does not grow when an older run is re-run: publishing
+    # it would move the store backwards.
+    first = publish(root)  # serial 7
+    for serial in (7, 6, 1):
+        with pytest.raises(index_mod.IndexProblem) as error:
+            index_mod.build_index(root, serial=serial, base_ref="base-ref", registry=REGISTRY,
+                                  previous=first, built={})
+        assert "not newer" in str(error.value)
+    assert index_mod.build_index(root, serial=8, base_ref="base-ref", registry=REGISTRY,
+                                 previous=first, built={})["serial"] == 8
+
+
+def test_main_refuses_a_re_run_of_an_older_run(root, tmp_path, capsys):
+    first = tmp_path / "first"
+    index_mod.write_out(first, root, publish(root))
+    code = index_mod.main(["index.py", "index", "--root", str(root), "--previous", str(first / "index.json"),
+                           "--serial", "7", "--out", str(tmp_path / "out")])
+    assert code == 1 and "not newer" in capsys.readouterr().out
+
+
 def test_a_changed_source_needs_a_build(root):
     first = publish(root)
     (root / "apps/jellyfin/image/start.sh").write_text("#!/bin/bash\nexit 0\n")

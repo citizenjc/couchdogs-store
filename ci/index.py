@@ -33,7 +33,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import source  # noqa: E402
 
 VERSION = 1
-ARTIFACT_TYPE = "application/vnd.couchdogs.store.index.v1"
 INDEX_FILE = "index.json"
 ICONS_FILE = "icons.tar.gz"
 DEFAULT_REGISTRY = "ghcr.io/citizenjc"
@@ -114,6 +113,13 @@ def recipe_of(root: Path, app: str) -> dict:
 def build_index(root: Path, serial: int, base_ref: str, registry: str,
                 previous: dict | None, built: dict[str, dict]) -> dict:
     """The index.json body, in the order and shape the runner reads."""
+    # The serial is the run number, and a re-run of an older run keeps its
+    # number: publishing it would move the store backwards, so refuse.
+    published = (previous or {}).get("serial")
+    if published is not None and serial <= published:
+        raise IndexProblem(
+            f"serial {serial} is not newer than the published index's {published}: "
+            "a re-run of an older run cannot publish, run the newest run again")
     old = {entry["id"]: entry for entry in (previous or {}).get("apps", [])}
     apps = []
     problems = []
