@@ -1,0 +1,294 @@
+# Builds, signs and publishes every app whose source changed, then publishes
+# the signed index the runner reads (ADR 0030).
+#
+# Flow: check (vendor, lint, tests) -> plan (the apps whose source hash changed)
+# -> build (one matrix job per app: base from vendor/base, image, digest, size,
+# signature) -> index (index.json, icons, the redistribute: false build
+# folders, pushed as one signed OCI artifact).
+#
+# A pull request runs check, plan and the builds, and never pushes or signs:
+# nothing a PR does can reach a household's TV. A merge to main pushes the app
+# images by digest, signs them with the repo's cosign key, then publishes an
+# index whose serial is the run number (the runner refuses a lower one).
+#
+# Actions are pinned by commit sha, as images.yml does.
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time per branch: two main runs interleaving could publish
+# indexes out of order. PRs may cancel their own older runs.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  REGISTRY: ghcr.io/citizenjc
+  INDEX_IMAGE: ghcr.io/citizenjc/couchdogs-store-index
+  ARTIFACT_TYPE: application/vnd.couchdogs.store.index.v1
+  # cosign v3.1.4, the version the runner verifies with. The sha256 is the
+  # cosign_checksums.txt line for cosign-linux-amd64 (read 2026-11-17), and it
+  # matches the one in Couchdogs' M7e plan (Global Constraints).
+  COSIGN_VERSION: v3.1.4
+  COSIGN_SHA256: 424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa
+  # oras v1.3.6 (the latest release when this was written). The sha256 is the
+  # oras_1.3.6_linux_amd64.tar.gz line of
+  # https://github.com/oras-project/oras/releases/download/v1.3.6/oras_1.3.6_checksums.txt
+  ORAS_VERSION: v1.3.6
+  ORAS_SHA256: 66fb0ad7206f3f6fa77ed5b552049d364ccf4b50b1684554f731f76302b52ca0
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Python with PyYAML and pytest
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --quiet pyyaml pytest
+      - name: vendor/ is what Couchdogs recorded
+        run: .venv/bin/python ci/check_vendor.py
+      - name: Every app passes the runner's rules
+        run: .venv/bin/python ci/lint.py
+      - name: The scripts' and apps' tests
+        run: .venv/bin/python -m pytest -q ci/tests apps
+      - name: Bash is shellcheck-clean
+        run: |
+          shellcheck ci/*.sh apps/*/image/*.sh apps/steam/image/keep-big-picture \
+            apps/es-de/image/overlay/50-couchdogs.sh
+
+  plan:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      count: ${{ steps.matrix.outputs.count }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install oras
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/oras.tar.gz" \
+            "https://github.com/oras-project/oras/releases/download/${ORAS_VERSION}/oras_${ORAS_VERSION#v}_linux_amd64.tar.gz"
+          echo "${ORAS_SHA256}  $RUNNER_TEMP/oras.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/oras.tar.gz" -C "$RUNNER_TEMP" oras
+          mkdir -p "$RUNNER_TEMP/bin"
+          install -m 0755 "$RUNNER_TEMP/oras" "$RUNNER_TEMP/bin/oras"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Python with PyYAML
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --quiet pyyaml
+      - name: Fetch the last index
+        run: |
+          set -euo pipefail
+          mkdir previous
+          # No index yet (the first run, or the package was just created): every
+          # app counts as new, so every app is built.
+          oras pull --no-tty -o previous "$INDEX_IMAGE:latest" \
+            || echo "no previous index: building every app"
+      - name: Plan the builds
+        id: matrix
+        run: |
+          set -euo pipefail
+          .venv/bin/python ci/index.py plan --root . --previous previous/index.json \
+            --registry "$REGISTRY" --out plan.json
+          {
+            echo "matrix<<EOF"
+            cat plan.json
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "count=$(.venv/bin/python -c 'import json; print(len(json.load(open("plan.json"))["include"]))')" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: github.event_name == 'push'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install cosign
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/cosign" \
+            "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign-linux-amd64"
+          echo "${COSIGN_SHA256}  $RUNNER_TEMP/cosign" | sha256sum -c -
+          install -m 0755 "$RUNNER_TEMP/cosign" "$RUNNER_TEMP/bin/cosign"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      # A docker-container builder cannot see the daemon's images, so the base
+      # goes out as an OCI layout, as images.yml does on a dispatch run. It is
+      # built in this job (not published): the store ships app images and the
+      # index, and the runner keeps its own base.
+      - name: Build the base into an OCI layout
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: vendor/base
+          outputs: type=oci,tar=false,name=couchdogs-base:local,dest=${{ runner.temp }}/base-oci
+      - name: Build ${{ matrix.app }}
+        id: image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: apps/${{ matrix.app }}/image
+          build-contexts: |
+            couchdogs-base:local=oci-layout://${{ runner.temp }}/base-oci:local
+          # The label the runner compares with the index's source: a pull whose
+          # files differ from the ones it was built from is refused.
+          labels: |
+            couchdogs.source=${{ matrix.source }}
+          # Loaded so the size can be measured from the image itself (the
+          # index's free-space check needs the installed size, not the
+          # compressed download). A PR builds and measures, and stops there.
+          load: true
+          tags: ${{ matrix.image }}:ci
+      - name: Push, measure and record the digest
+        id: record
+        if: github.event_name == 'push'
+        env:
+          APP: ${{ matrix.app }}
+          IMAGE: ${{ matrix.image }}
+        run: |
+          set -euo pipefail
+          docker push "$IMAGE:ci"
+          # The registry's digest, not the tag: the index pins the bytes, so a
+          # tag moved later cannot change what a household installs.
+          digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:ci" \
+            | sed -n "s|^$IMAGE@\(sha256:[0-9a-f]\{64\}\)$|\1|p" | head -n 1)
+          [[ -n $digest ]] || { echo "no registry digest for $IMAGE:ci" >&2; exit 1; }
+          size=$(docker image inspect --format '{{.Size}}' "$IMAGE:ci")
+          mkdir -p built
+          printf '{"id": "%s", "image": "%s", "digest": "%s", "size": %s}\n' \
+            "$APP" "$IMAGE" "$digest" "$size" > "built/$APP.json"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Sign ${{ matrix.app }}
+        if: github.event_name == 'push'
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # cosign v3 refuses --tlog-upload=false, and a key pair in a private
+          # repo must not write the repo's name into the public transparency
+          # log: an empty signing config means no log, no timestamp authority.
+          cosign signing-config create --out "$RUNNER_TEMP/none.json" > /dev/null
+          # The key lives in a file only this step can read, and is removed even
+          # when signing fails. It never reaches a command line or a log.
+          umask 077
+          key="$RUNNER_TEMP/cosign.key"
+          printf '%s' "$COSIGN_PRIVATE_KEY" > "$key"
+          trap 'rm -f "$key"' EXIT
+          cosign sign --yes --key "$key" --signing-config "$RUNNER_TEMP/none.json" \
+            "${{ matrix.image }}@${{ steps.record.outputs.digest }}"
+      - name: Keep the digest and size for the index job
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built-${{ matrix.app }}
+          path: built/${{ matrix.app }}.json
+          if-no-files-found: error
+          retention-days: 1
+
+  index:
+    needs: [plan, build]
+    if: github.event_name == 'push' && needs.plan.outputs.count != '0'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install cosign and oras
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/cosign" \
+            "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign-linux-amd64"
+          echo "${COSIGN_SHA256}  $RUNNER_TEMP/cosign" | sha256sum -c -
+          install -m 0755 "$RUNNER_TEMP/cosign" "$RUNNER_TEMP/bin/cosign"
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/oras.tar.gz" \
+            "https://github.com/oras-project/oras/releases/download/${ORAS_VERSION}/oras_${ORAS_VERSION#v}_linux_amd64.tar.gz"
+          echo "${ORAS_SHA256}  $RUNNER_TEMP/oras.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/oras.tar.gz" -C "$RUNNER_TEMP" oras
+          install -m 0755 "$RUNNER_TEMP/oras" "$RUNNER_TEMP/bin/oras"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Python with PyYAML
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --quiet pyyaml
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: built-*
+          merge-multiple: true
+          path: built
+      - name: Fetch the last index
+        run: |
+          set -euo pipefail
+          mkdir previous
+          # plan already needed it, but this job is fresh: an app whose source
+          # did not change keeps the image and size it has here.
+          oras pull --no-tty -o previous "$INDEX_IMAGE:latest" \
+            || echo "no previous index: every app in this run is new"
+      - name: Write index.json and the tarballs
+        run: >-
+          .venv/bin/python ci/index.py index --root . --previous previous/index.json
+          --built built --registry "$REGISTRY" --serial "${{ github.run_number }}" --out dist
+      - name: Push the index artifact
+        run: |
+          set -euo pipefail
+          cd dist
+          # Pushed from inside the folder so every layer's title annotation is
+          # the bare file name the runner looks for (index.json, icons.tar.gz,
+          # build-<id>.tar.gz).
+          args=(index.json:"${ARTIFACT_TYPE}+json" icons.tar.gz:application/vnd.couchdogs.store.icons.v1.tar+gzip)
+          for file in build-*.tar.gz; do
+            [[ -e $file ]] || continue
+            args+=("$file:application/vnd.couchdogs.store.build.v1.tar+gzip")
+          done
+          oras push "$INDEX_IMAGE:latest" --artifact-type "$ARTIFACT_TYPE" "${args[@]}"
+      - name: Sign the index manifest
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          cosign signing-config create --out "$RUNNER_TEMP/none.json" > /dev/null
+          digest=$(oras resolve "$INDEX_IMAGE:latest")
+          umask 077
+          key="$RUNNER_TEMP/cosign.key"
+          printf '%s' "$COSIGN_PRIVATE_KEY" > "$key"
+          trap 'rm -f "$key"' EXIT
+          cosign sign --yes --key "$key" --signing-config "$RUNNER_TEMP/none.json" \
+            "$INDEX_IMAGE@$digest"
