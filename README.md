@@ -47,11 +47,14 @@ hashing belongs in Couchdogs; then run `ci/sync-vendor.sh <couchdogs checkout>
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install pyyaml pytest
+.venv/bin/pip install --require-hashes -r ci/requirements-test.txt
 .venv/bin/python ci/check_vendor.py
 .venv/bin/python ci/lint.py
 .venv/bin/python -m pytest -q ci/tests apps
 ```
+
+`ci/requirements.txt` and `ci/requirements-test.txt` pin every package with the
+hashes PyPI publishes, so what runs in CI is the artifact that was reviewed.
 
 6. Open a PR. CI checks, lints, tests and builds every changed app without
    pushing anything. A merge to `main` publishes.

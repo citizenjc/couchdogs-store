@@ -49,10 +49,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Python with PyYAML and pytest
+      - name: Python with PyYAML and pytest, pinned with hashes
         run: |
           python3 -m venv .venv
-          .venv/bin/pip install --disable-pip-version-check --quiet pyyaml pytest
+          .venv/bin/pip install --disable-pip-version-check --quiet \
+            --require-hashes -r ci/requirements-test.txt
       - name: vendor/ is what Couchdogs recorded
         run: .venv/bin/python ci/check_vendor.py
       - name: Every app passes the runner's rules
@@ -90,10 +91,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bin"
           install -m 0755 "$RUNNER_TEMP/oras" "$RUNNER_TEMP/bin/oras"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: Python with PyYAML
+      - name: Python with PyYAML, pinned with hashes
         run: |
           python3 -m venv .venv
-          .venv/bin/pip install --disable-pip-version-check --quiet pyyaml
+          .venv/bin/pip install --disable-pip-version-check --quiet \
+            --require-hashes -r ci/requirements.txt
       - name: Fetch the last index
         run: |
           set -euo pipefail
@@ -251,10 +253,11 @@ jobs:
           tar xzf "$RUNNER_TEMP/oras.tar.gz" -C "$RUNNER_TEMP" oras
           install -m 0755 "$RUNNER_TEMP/oras" "$RUNNER_TEMP/bin/oras"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: Python with PyYAML
+      - name: Python with PyYAML, pinned with hashes
         run: |
           python3 -m venv .venv
-          .venv/bin/pip install --disable-pip-version-check --quiet pyyaml
+          .venv/bin/pip install --disable-pip-version-check --quiet \
+            --require-hashes -r ci/requirements.txt
       # With nothing built there is nothing to download (the action tolerates a
       # pattern that matches no artifacts); ci/index.py then reuses the previous
       # index's digests.
