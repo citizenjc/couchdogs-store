@@ -146,6 +146,17 @@ def test_an_image_under_another_registry_is_not_reused(root):
     assert [entry["app"] for entry in matrix["include"]] == sorted(PULL_APPS)
 
 
+def test_a_typo_in_redistribute_fails_towards_the_host(root):
+    # The parser refuses a non-boolean; the index must not publish anyway.
+    path = root / "apps/jellyfin/recipe.yaml"
+    path.write_text(path.read_text().replace("  build: jellyfin", "  build: jellyfin\n  redistribute: \"false\""))
+    data = index_mod.build_index(root, serial=7, base_ref="base-ref", registry=REGISTRY,
+                                 previous=None, built=built(root, ("es-de", "vacuumtube")))
+    jellyfin = next(entry for entry in data["apps"] if entry["id"] == "jellyfin")
+    assert (jellyfin["image"], jellyfin["size"], jellyfin["redistribute"]) == (None, None, False)
+    assert "jellyfin" not in [entry["app"] for entry in index_mod.plan(root, REGISTRY, None)["include"]]
+
+
 def test_a_changed_base_rebuilds_every_pull_app(root):
     first = publish(root)
     (root / "vendor/base/Dockerfile").write_text("FROM scratch\n")

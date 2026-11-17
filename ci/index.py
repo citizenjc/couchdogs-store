@@ -94,6 +94,16 @@ def reused(previous_entry: dict | None, app: str, digest: str, registry: str) ->
     return previous_entry
 
 
+def redistributes(recipe: dict) -> bool:
+    """Whether the store may publish this app's image.
+
+    Only a literal `true` (or no key at all) publishes: a typo in a recipe
+    must fail towards building on the host, never towards publishing an image
+    whose licence may not allow it. ci/lint.py refuses the typo anyway.
+    """
+    return (recipe.get("store") or {}).get("redistribute", True) is True
+
+
 def recipe_of(root: Path, app: str) -> dict:
     data = yaml.safe_load((root / "apps" / app / "recipe.yaml").read_text())
     if not isinstance(data, dict) or data.get("id") != app:
@@ -109,8 +119,7 @@ def build_index(root: Path, serial: int, base_ref: str, registry: str,
     problems = []
     for app in source.app_ids(root):
         recipe = recipe_of(root, app)
-        store = recipe.get("store") or {}
-        redistribute = bool(store.get("redistribute", True))
+        redistribute = redistributes(recipe)
         entry = {
             "id": app,
             "recipe": recipe,
@@ -148,7 +157,7 @@ def plan(root: Path, registry: str, previous: dict | None) -> dict:
     include = []
     for app in source.app_ids(root):
         recipe = recipe_of(root, app)
-        if not (recipe.get("store") or {}).get("redistribute", True):
+        if not redistributes(recipe):
             continue
         digest = source.source_hash(root, app)
         if reused(old.get(app), app, digest, registry) is None:
