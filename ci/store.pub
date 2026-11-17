@@ -1,0 +1,8 @@
+# Placeholder for Couchdogs' store public key.
+
+Not a key: replace this whole file with the owner's `cosign.pub`, the public
+half of the pair whose private half lives in the `store-signing` environment.
+Until then every `cosign verify` against it fails on purpose, so the store
+publishes a fresh index instead of trusting one it cannot check (ADR 0030).
+The runner compares signatures with `stack/runner/store.pub` in Couchdogs; both
+files must be the same key.

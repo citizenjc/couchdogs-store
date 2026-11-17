@@ -2,14 +2,20 @@
 # the signed index the runner reads (ADR 0030).
 #
 # Flow: check (vendor, lint, tests) -> plan (the apps whose source hash changed)
-# -> build (one matrix job per app: base from vendor/base, image, digest, size,
-# signature) -> index (index.json, icons, the redistribute: false build
-# folders, pushed as one signed OCI artifact).
+# -> build / build_push (one matrix job per app: base from vendor/base, image,
+# digest, size, signature) -> index (index.json, icons, the redistribute: false
+# build folders, pushed as one signed OCI artifact).
 #
-# A pull request runs check, plan and the builds, and never pushes or signs:
-# nothing a PR does can reach a household's TV. A merge to main pushes the app
-# images by digest, signs them with the repo's cosign key, then publishes an
-# index whose serial is the run number (the runner refuses a lower one).
+# A pull request runs check, plan and `build`, which builds every changed app
+# and pushes nothing. Only a merge to main reaches `build_push` and `index`:
+# those two declare the `store-signing` environment, so the cosign key is only
+# readable by a job that ran on main (see README), and they are the only jobs
+# with packages: write.
+#
+# Signing order is deliberate: an image is pushed, then signed; the index is
+# pushed under a run tag, that digest is signed, and only then does `latest`
+# move to it (ci/publish-index.sh). Nothing resolves a tag before the bytes
+# behind it are signed.
 #
 # Actions are pinned by commit sha, as images.yml does.
 name: build
@@ -32,7 +38,6 @@ concurrency:
 env:
   REGISTRY: ghcr.io/citizenjc
   INDEX_IMAGE: ghcr.io/citizenjc/couchdogs-store-index
-  ARTIFACT_TYPE: application/vnd.couchdogs.store.index.v1
   # cosign v3.1.4, the version the runner verifies with. The sha256 is the
   # cosign_checksums.txt line for cosign-linux-amd64 (read 2026-11-17), and it
   # matches the one in Couchdogs' M7e plan (Global Constraints).
@@ -81,14 +86,18 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Install oras
+      - name: Install oras and cosign
         run: |
           set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/cosign" \
+            "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign-linux-amd64"
+          echo "${COSIGN_SHA256}  $RUNNER_TEMP/cosign" | sha256sum -c -
+          install -m 0755 "$RUNNER_TEMP/cosign" "$RUNNER_TEMP/bin/cosign"
           curl -fsSL --retry 5 -o "$RUNNER_TEMP/oras.tar.gz" \
             "https://github.com/oras-project/oras/releases/download/${ORAS_VERSION}/oras_${ORAS_VERSION#v}_linux_amd64.tar.gz"
           echo "${ORAS_SHA256}  $RUNNER_TEMP/oras.tar.gz" | sha256sum -c -
           tar xzf "$RUNNER_TEMP/oras.tar.gz" -C "$RUNNER_TEMP" oras
-          mkdir -p "$RUNNER_TEMP/bin"
           install -m 0755 "$RUNNER_TEMP/oras" "$RUNNER_TEMP/bin/oras"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Python with PyYAML, pinned with hashes
@@ -96,14 +105,11 @@ jobs:
           python3 -m venv .venv
           .venv/bin/pip install --disable-pip-version-check --quiet \
             --require-hashes -r ci/requirements.txt
-      - name: Fetch the last index
-        run: |
-          set -euo pipefail
-          mkdir previous
-          # No index yet (the first run, or the package was just created): every
-          # app counts as new, so every app is built.
-          oras pull --no-tty -o previous "$INDEX_IMAGE:latest" \
-            || echo "no previous index: building every app"
+      - name: Fetch the last index, if it verifies
+        # Only a signed index decides what to rebuild and what to reuse. An
+        # unsigned or unverifiable one (the placeholder key, a failed signature
+        # in an older run) leaves the folder empty, so every app is rebuilt.
+        run: ci/fetch-index.sh "$INDEX_IMAGE" previous
       - name: Plan the builds
         id: matrix
         run: |
@@ -117,10 +123,45 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "count=$(.venv/bin/python -c 'import json; print(len(json.load(open("plan.json"))["include"]))')" >> "$GITHUB_OUTPUT"
 
+  # Pull requests and manual runs: build every changed app to prove it
+  # compiles, with read-only permissions and no access to the signing key.
   build:
     needs: plan
-    if: needs.plan.outputs.count != '0'
+    if: github.event_name != 'push' && needs.plan.outputs.count != '0'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # A docker-container builder cannot see the daemon's images, so the base
+      # goes out as an OCI layout, as images.yml does on a dispatch run. It is
+      # built in this job and not published: the store ships app images and the
+      # index, and the runner keeps its own base.
+      - name: Build the base into an OCI layout
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: vendor/base
+          outputs: type=oci,tar=false,name=couchdogs-base:local,dest=${{ runner.temp }}/base-oci
+      - name: Build ${{ matrix.app }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: apps/${{ matrix.app }}/image
+          build-contexts: |
+            couchdogs-base:local=oci-layout://${{ runner.temp }}/base-oci:local
+          labels: |
+            couchdogs.source=${{ matrix.source }}
+
+  # Merges to main: the same build, pushed and signed. The environment keeps
+  # the key out of every job that can run on a pull request.
+  build_push:
+    needs: plan
+    if: github.event_name == 'push' && needs.plan.outputs.count != '0'
+    runs-on: ubuntu-latest
+    environment: store-signing
     permissions:
       contents: read
       packages: write
@@ -131,13 +172,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        if: github.event_name == 'push'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Install cosign
-        if: github.event_name == 'push'
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/bin"
@@ -146,17 +185,12 @@ jobs:
           echo "${COSIGN_SHA256}  $RUNNER_TEMP/cosign" | sha256sum -c -
           install -m 0755 "$RUNNER_TEMP/cosign" "$RUNNER_TEMP/bin/cosign"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      # A docker-container builder cannot see the daemon's images, so the base
-      # goes out as an OCI layout, as images.yml does on a dispatch run. It is
-      # built in this job (not published): the store ships app images and the
-      # index, and the runner keeps its own base.
       - name: Build the base into an OCI layout
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: vendor/base
           outputs: type=oci,tar=false,name=couchdogs-base:local,dest=${{ runner.temp }}/base-oci
       - name: Build ${{ matrix.app }}
-        id: image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: apps/${{ matrix.app }}/image
@@ -166,14 +200,13 @@ jobs:
           # files differ from the ones it was built from is refused.
           labels: |
             couchdogs.source=${{ matrix.source }}
-          # Loaded so the size can be measured from the image itself (the
+          # Loaded so the size can be measured from the image itself: the
           # index's free-space check needs the installed size, not the
-          # compressed download). A PR builds and measures, and stops there.
+          # compressed download.
           load: true
           tags: ${{ matrix.image }}:ci
       - name: Push, measure and record the digest
         id: record
-        if: github.event_name == 'push'
         env:
           APP: ${{ matrix.app }}
           IMAGE: ${{ matrix.image }}
@@ -191,7 +224,6 @@ jobs:
             "$APP" "$IMAGE" "$digest" "$size" > "built/$APP.json"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - name: Sign ${{ matrix.app }}
-        if: github.event_name == 'push'
         env:
           COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
@@ -210,7 +242,6 @@ jobs:
           cosign sign --yes --key "$key" --signing-config "$RUNNER_TEMP/none.json" \
             "${{ matrix.image }}@${{ steps.record.outputs.digest }}"
       - name: Keep the digest and size for the index job
-        if: github.event_name == 'push'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: built-${{ matrix.app }}
@@ -219,7 +250,7 @@ jobs:
           retention-days: 1
 
   index:
-    needs: [plan, build]
+    needs: [plan, build_push]
     # Every push to main publishes an index, whether or not anything was
     # built: a recipe, an icon or a Plex/Steam build folder changes without an
     # image build, and households only see it through a new index. A skipped
@@ -227,8 +258,9 @@ jobs:
     # cancelled run leaves the published index in place.
     if: >-
       github.event_name == 'push' && !cancelled() && !failure() &&
-      (needs.build.result == 'success' || needs.build.result == 'skipped')
+      (needs.build_push.result == 'success' || needs.build_push.result == 'skipped')
     runs-on: ubuntu-latest
+    environment: store-signing
     permissions:
       contents: read
       packages: write
@@ -239,7 +271,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Install cosign and oras
+      - name: Install oras and cosign
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/bin"
@@ -266,14 +298,11 @@ jobs:
           pattern: built-*
           merge-multiple: true
           path: built
-      - name: Fetch the last index
-        run: |
-          set -euo pipefail
-          mkdir previous
-          # plan already needed it, but this job is fresh: an app whose source
-          # did not change keeps the image and size it has here.
-          oras pull --no-tty -o previous "$INDEX_IMAGE:latest" \
-            || echo "no previous index: every app in this run is new"
+      - name: Fetch the last index, if it verifies
+        # An index nobody can verify must not decide what a household installs,
+        # so it is treated as absent: no reuse, no serial comparison, and the
+        # new index is published over it.
+        run: ci/fetch-index.sh "$INDEX_IMAGE" previous
       - name: Write index.json and the tarballs
         run: >-
           .venv/bin/python ci/index.py index --root . --previous previous/index.json
@@ -291,21 +320,7 @@ jobs:
           else
             echo "same=false" >> "$GITHUB_OUTPUT"
           fi
-      - name: Push the index artifact
-        if: steps.same.outputs.same != 'true'
-        run: |
-          set -euo pipefail
-          cd dist
-          # Pushed from inside the folder so every layer's title annotation is
-          # the bare file name the runner looks for (index.json, icons.tar.gz,
-          # build-<id>.tar.gz).
-          args=(index.json:"${ARTIFACT_TYPE}+json" icons.tar.gz:application/vnd.couchdogs.store.icons.v1.tar+gzip)
-          for file in build-*.tar.gz; do
-            [[ -e $file ]] || continue
-            args+=("$file:application/vnd.couchdogs.store.build.v1.tar+gzip")
-          done
-          oras push "$INDEX_IMAGE:latest" --artifact-type "$ARTIFACT_TYPE" "${args[@]}"
-      - name: Sign the index manifest
+      - name: Publish the index
         if: steps.same.outputs.same != 'true'
         env:
           COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
@@ -313,10 +328,9 @@ jobs:
         run: |
           set -euo pipefail
           cosign signing-config create --out "$RUNNER_TEMP/none.json" > /dev/null
-          digest=$(oras resolve "$INDEX_IMAGE:latest")
           umask 077
           key="$RUNNER_TEMP/cosign.key"
           printf '%s' "$COSIGN_PRIVATE_KEY" > "$key"
           trap 'rm -f "$key"' EXIT
-          cosign sign --yes --key "$key" --signing-config "$RUNNER_TEMP/none.json" \
-            "$INDEX_IMAGE@$digest"
+          # Pushes under a run tag, signs that digest, then moves latest to it.
+          ci/publish-index.sh "$INDEX_IMAGE" dist "$key" "$RUNNER_TEMP/none.json"
