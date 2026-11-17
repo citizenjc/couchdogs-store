@@ -1,0 +1,23 @@
+# ES-DE (EmulationStation Desktop Edition) with the emulators, on Couchdogs'
+# base image (image/ in this folder). Mounts name household folders; their host
+# paths come from .env (roms -> ROMS_DIR, else LIBRARY_DIR/roms; same for bios).
+id: es-de
+title: EmulationStation
+# From ES-DE's own AppImage (MIT), in this app's folder.
+icon: es-de.svg
+image: couchdogs-es-de:local
+mem_limit: 6g
+devices: [gpu, sound]
+# Home is DATA_DIR/apps/es-de. ES-DE and Dolphin rewrite their config on
+# exit: one copy only.
+copies: one
+mounts:
+  - {folder: bios, target: /bios}
+  # Each ROM subfolder mounted under its ES-DE system name (rom-aliases).
+  - {folder: roms, target: /ROMs, systems: true}
+# The TV's Store card; `build` is this app's image folder.
+store:
+  about: Retro games from your ROM folder, with the emulators
+  kind: play
+  size: 6g
+  build: es-de

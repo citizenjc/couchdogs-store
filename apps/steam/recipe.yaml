@@ -1,0 +1,33 @@
+# Steam in Big Picture mode, on Couchdogs' base image (image/ in this folder).
+id: steam
+title: Steam
+# Valve's icon from its launcher, in this app's folder.
+icon: steam.png
+image: couchdogs-steam:local
+# Steam's web helper alone takes a gigabyte or more; games run in the same
+# container.
+mem_limit: 6g
+devices: [gpu, sound]
+# The Steam client (downloaded on first start, about 1 GB, then updated by
+# itself), its settings and the sign-in live in the home, DATA_DIR/apps/steam.
+# The games go to the library folder `games` (GAMES_DIR, else
+# LIBRARY_DIR/games), which can fill its disk (no check after the install;
+# ADR 0021).
+copies: one
+mounts:
+  - {folder: games, target: /home/retro/.local/share/Steam/steamapps, read_only: false, optional: true}
+# Guide is Steam's own menu button: a tap passes through to Steam, holding it
+# goes Home.
+home_gesture: long
+# Games run in pressure-vessel, Steam's bwrap container: unprivileged, the
+# same three as Plex (apps/plex/recipe.yaml says why each one).
+security:
+  security_opt: [seccomp=unconfined, apparmor=unconfined, systempaths=unconfined]
+  why: "Steam runs games in its own bwrap container, which needs user namespaces and its own /proc"
+store:
+  about: "Steam in Big Picture mode; games install into your library's games folder"
+  kind: play
+  size: 3g
+  build: steam
+  # Its licence may not allow publishing the image: built on the host (ADR 0030).
+  redistribute: false
