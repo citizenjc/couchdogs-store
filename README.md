@@ -69,6 +69,21 @@ folder (`build-<id>.tar.gz`) instead of an image digest. The runner builds such
 an app on the host from that folder, on the host's own base image, and compares
 its `couchdogs.source` label the same way it compares a pulled image's.
 
+## The published artifact
+
+One OCI artifact at `ghcr.io/citizenjc/couchdogs-store-index:latest`, type
+`application/vnd.couchdogs.store.index.v1`, three kinds of layer (each carries
+the `org.opencontainers.image.title` annotation the runner looks for):
+
+| Layer | Media type | Holds |
+|---|---|---|
+| `index.json` | `application/vnd.couchdogs.store.index.v1+json` | `{"version": 1, "serial": <run number>, "base_ref": <commit>, "apps": [{"id", "recipe", "icon", "redistribute", "source", "image", "size"}]}` |
+| `icons.tar.gz` | `application/vnd.couchdogs.store.icons.v1.tar+gzip` | `<id>/<icon file>` |
+| `build-<id>.tar.gz` | `application/vnd.couchdogs.store.build.v1.tar+gzip` | For `redistribute: false` apps only: the app's image folder, every member under `<id>/`, as the build context the host builds from |
+
+`image` and `size` are null exactly when `redistribute` is false. The artifact
+manifest is signed with the repo's cosign key; so is every app image.
+
 ## How the CI decides what to build
 
 Every image is labelled `couchdogs.source=<sha256>`, a hash of the base folder

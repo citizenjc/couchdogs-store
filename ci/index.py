@@ -80,6 +80,20 @@ def load_built(folder: Path | None) -> dict[str, dict]:
     return built
 
 
+def reused(previous_entry: dict | None, app: str, digest: str, registry: str) -> dict | None:
+    """The previous index's entry for an app whose files did not change.
+
+    Reuse is what keeps a merge cheap: an untouched app keeps the digest and
+    size it was published with. An entry from another registry is not reused,
+    since the store would install from a path it no longer publishes.
+    """
+    if not previous_entry or previous_entry.get("source") != digest:
+        return None
+    if not (previous_entry.get("image") or "").startswith(f"{app_image(registry, app)}@"):
+        return None
+    return previous_entry
+
+
 def recipe_of(root: Path, app: str) -> dict:
     data = yaml.safe_load((root / "apps" / app / "recipe.yaml").read_text())
     if not isinstance(data, dict) or data.get("id") != app:
@@ -107,8 +121,8 @@ def build_index(root: Path, serial: int, base_ref: str, registry: str,
             "size": None,
         }
         if redistribute:
-            was = old.get(app)
-            if was and was.get("source") == entry["source"] and was.get("image"):
+            was = reused(old.get(app), app, entry["source"], registry)
+            if was:
                 entry["image"] = was["image"]
                 entry["size"] = was["size"]
             elif app in built:
@@ -137,7 +151,7 @@ def plan(root: Path, registry: str, previous: dict | None) -> dict:
         if not (recipe.get("store") or {}).get("redistribute", True):
             continue
         digest = source.source_hash(root, app)
-        if old.get(app, {}).get("source") != digest:
+        if reused(old.get(app), app, digest, registry) is None:
             include.append({"app": app, "source": digest, "image": app_image(registry, app)})
     return {"include": include}
 
@@ -192,7 +206,10 @@ def write_out(out: Path, root: Path, index: dict) -> None:
     for entry in index["apps"]:
         if not entry["redistribute"]:
             folder = root / "apps" / entry["id"] / "image"
-            write_targz(out / f"build-{entry['id']}.tar.gz", folder_members(folder))
+            # Members are "<id>/...", like the icons: the runner extracts the
+            # layer into its build cache and gets build/<id>/ to build from.
+            write_targz(out / f"build-{entry['id']}.tar.gz",
+                        [(f"{entry['id']}/{name}", path) for name, path in folder_members(folder)])
 
 
 def base_ref_of(root: Path) -> str:

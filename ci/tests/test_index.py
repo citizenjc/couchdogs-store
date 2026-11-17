@@ -137,6 +137,15 @@ def test_a_changed_source_needs_a_build(root):
     assert "jellyfin" in str(error.value)
 
 
+def test_an_image_under_another_registry_is_not_reused(root):
+    first = publish(root)
+    for entry in first["apps"]:
+        if entry["image"]:
+            entry["image"] = entry["image"].replace(REGISTRY, "ghcr.io/someone", 1)
+    matrix = index_mod.plan(root, REGISTRY, first)
+    assert [entry["app"] for entry in matrix["include"]] == sorted(PULL_APPS)
+
+
 def test_a_changed_base_rebuilds_every_pull_app(root):
     first = publish(root)
     (root / "vendor/base/Dockerfile").write_text("FROM scratch\n")
@@ -177,7 +186,9 @@ def test_out_holds_index_icons_and_only_host_build_folders(root, tmp_path):
     icons = [member.name for member in targz_members(out / "icons.tar.gz")]
     assert icons == sorted(f"{entry['id']}/{entry['icon']}" for entry in publish(root)["apps"])
     build = [member.name for member in targz_members(out / "build-plex.tar.gz")]
-    assert build == sorted(p.relative_to(root / "apps/plex/image").as_posix()
+    # "<id>/..." like the icons, so the runner extracts the layer into its
+    # build cache and builds from build/<id>/.
+    assert build == sorted(f"plex/{p.relative_to(root / 'apps/plex/image').as_posix()}"
                            for p in (root / "apps/plex/image").rglob("*") if p.is_file())
 
 
