@@ -221,6 +221,39 @@ def write_out(out: Path, root: Path, index: dict) -> None:
                         [(f"{entry['id']}/{name}", path) for name, path in folder_members(folder)])
 
 
+def same_artifact(out: Path, previous: Path | None) -> tuple[bool, str]:
+    """Whether the artifact we just wrote equals the published one but for its serial.
+
+    A merge to main that changes no app's files still runs CI, and publishing
+    an identical artifact would bump the serial for nothing: every host would
+    fetch it again to find the same recipes. The serial is the run number, so
+    it is the one field allowed to move; the tarballs are reproducible, which
+    makes the rest a byte compare.
+    """
+    if previous is None or not (previous / INDEX_FILE).is_file():
+        return False, "no previous index to compare with"
+    try:
+        written = json.loads((out / INDEX_FILE).read_text())
+        published = json.loads((previous / INDEX_FILE).read_text())
+    except (OSError, ValueError) as e:
+        return False, f"cannot read an index ({e})"
+    if {**written, "serial": 0} != {**published, "serial": 0}:
+        return False, "index.json differs"
+    ours = sorted(path.name for path in out.iterdir() if path.is_file())
+    # A build folder that was added or dropped changes what the host builds,
+    # even when index.json's entry list looks the same to a careless reader.
+    if ([name for name in ours if name.startswith("build-")] !=
+            sorted(path.name for path in previous.glob("build-*.tar.gz"))):
+        return False, "a build folder was added or removed"
+    for name in ours:
+        if name == INDEX_FILE:
+            continue  # compared as data above, where the serial is masked
+        published_file = previous / name
+        if not published_file.is_file() or published_file.read_bytes() != (out / name).read_bytes():
+            return False, f"{name} differs"
+    return True, "same as the published one, only the serial moves"
+
+
 def base_ref_of(root: Path) -> str:
     return (root / "BASE_REF").read_text().strip()
 
@@ -244,7 +277,15 @@ def main(argv: list[str]) -> int:
     index_parser.add_argument("--base-ref", default=None)
     index_parser.add_argument("--out", type=Path, required=True)
 
+    compare_parser = commands.add_parser("compare", help="exit 0 when the artifact only differs in its serial")
+    compare_parser.add_argument("--out", type=Path, required=True)
+    compare_parser.add_argument("--previous", type=Path, default=None)
+
     args = parser.parse_args(argv[1:])
+    if args.command == "compare":
+        same, reason = same_artifact(args.out, args.previous)
+        print(f"compare: {reason}")
+        return 0 if same else 1
     root = args.root.resolve()
     try:
         previous = load_previous(args.previous)

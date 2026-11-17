@@ -189,6 +189,11 @@ def test_a_built_digest_must_be_a_digest(root, tmp_path):
         index_mod.load_built(folder)
 
 
+def test_a_missing_built_folder_means_nothing_was_built(tmp_path):
+    # The index job runs with no artifacts when no app needed a build.
+    assert index_mod.load_built(tmp_path / "nothing") == {}
+
+
 def test_out_holds_index_icons_and_only_host_build_folders(root, tmp_path):
     out = tmp_path / "dist"
     index_mod.write_out(out, root, publish(root))
@@ -209,6 +214,75 @@ def test_out_drops_a_build_folder_for_an_app_that_is_gone(root, tmp_path):
     (out / "build-plex.tar.gz").write_bytes(b"old")
     index_mod.write_out(out, root, publish(root))
     assert (out / "build-plex.tar.gz").read_bytes() != b"old"
+
+
+def published_index(folder: Path) -> dict:
+    return json.loads((folder / "index.json").read_text())
+
+
+def test_a_recipe_only_change_keeps_the_images_and_publishes_a_new_index(root, tmp_path):
+    # A merge that only touches a recipe (a why line, a memory limit) must
+    # still reach households: nothing is rebuilt, and the index changes.
+    first = tmp_path / "first"
+    index_mod.write_out(first, root, publish(root))
+    recipe = root / "apps/jellyfin/recipe.yaml"
+    recipe.write_text(recipe.read_text().replace("mem_limit: 2g", "mem_limit: 3g"))
+    out = tmp_path / "second"
+    index_mod.write_out(out, root, publish(root))
+    assert ([entry["image"] for entry in published_index(out)["apps"]]
+            == [entry["image"] for entry in published_index(first)["apps"]])
+    assert index_mod.same_artifact(out, first) == (False, "index.json differs")
+
+
+def test_an_unchanged_tree_compares_equal_apart_from_the_serial(root, tmp_path):
+    first, second = tmp_path / "first", tmp_path / "second"
+    index_mod.write_out(first, root, publish(root))
+    index_mod.write_out(second, root, {**publish(root), "serial": 99})
+    assert index_mod.same_artifact(second, first) == (True, "same as the published one, only the serial moves")
+
+
+def test_a_changed_build_folder_is_a_change(root, tmp_path):
+    # Plex and Steam are never in the build matrix, so their build folder is
+    # the only thing that carries a fix there: it must not compare equal.
+    first, second = tmp_path / "first", tmp_path / "second"
+    index_mod.write_out(first, root, publish(root))
+    (root / "apps/plex/image/start.sh").write_text("#!/bin/bash\nexit 0\n")
+    index_mod.write_out(second, root, publish(root))
+    assert index_mod.same_artifact(second, first)[0] is False
+
+
+def test_a_removed_app_is_a_change(root, tmp_path):
+    first, second = tmp_path / "first", tmp_path / "second"
+    index_mod.write_out(first, root, publish(root))
+    shutil.rmtree(root / "apps/vacuumtube")
+    index_mod.write_out(second, root, published_like(root, ("es-de", "jellyfin")))
+    same, reason = index_mod.same_artifact(second, first)
+    assert not same and reason in ("index.json differs", "a build folder was added or removed")
+
+
+def published_like(root: Path, apps) -> dict:
+    return index_mod.build_index(root, serial=7, base_ref="base-ref", registry=REGISTRY,
+                                 previous=None, built=built(root, apps))
+
+
+def test_compare_without_a_previous_artifact_is_a_change(root, tmp_path):
+    out = tmp_path / "dist"
+    index_mod.write_out(out, root, publish(root))
+    assert index_mod.same_artifact(out, None) == (False, "no previous index to compare with")
+    assert index_mod.same_artifact(out, tmp_path / "missing") == (False, "no previous index to compare with")
+
+
+def test_compare_exits_zero_only_when_nothing_changed(root, tmp_path, capsys):
+    first, second = tmp_path / "first", tmp_path / "second"
+    index_mod.write_out(first, root, publish(root))
+    index_mod.write_out(second, root, {**publish(root), "serial": 99})
+    assert index_mod.main(["index.py", "compare", "--out", str(second), "--previous", str(first)]) == 0
+    # An icon is not part of the source hash, so nothing is rebuilt and
+    # index.json does not change: the icons tarball has to carry the fix.
+    (root / "apps/es-de/es-de.svg").write_text("<svg>new icon</svg>\n")
+    index_mod.write_out(second, root, {**publish(root), "serial": 99})
+    assert index_mod.main(["index.py", "compare", "--out", str(second), "--previous", str(first)]) == 1
+    assert "icons.tar.gz differs" in capsys.readouterr().out
 
 
 def test_index_json_is_readable_json_with_a_final_newline(root, tmp_path):
