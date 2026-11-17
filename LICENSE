@@ -1,0 +1,14 @@
+Couchdogs store
+
+This repository is private and nothing in it is published for reuse. It holds
+the app recipes, image build folders and icons that the Couchdogs project
+installs, plus the scripts that check and publish them.
+
+Third-party parts keep their own licences and say where they came from in
+README.md's credits and in each file's header: the Wildlife base image and the
+app install methods (Games on Whales, MIT), the app icons (each app's own), and
+the apps themselves (ES-DE, Dolphin, PCSX2, Cemu, RetroArch, Gamescope,
+VacuumTube, Jellyfin Desktop: free software; Plex HTPC and Steam: proprietary,
+never redistributed from here).
+
+A licence for our own files is chosen if and when this repo is made public.

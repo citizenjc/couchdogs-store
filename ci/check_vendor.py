@@ -46,10 +46,13 @@ def problems() -> list[str]:
         elif sha256(file) != digest:
             lines.append(f"{path}: differs from SOURCES (edited here? change it in Couchdogs and re-sync)")
     # A file added to vendor/ by hand would not be in SOURCES, and would be
-    # copied into every image build without anyone reviewing it.
+    # copied into every image build without anyone reviewing it. __pycache__ is
+    # written by running the scripts and is not part of the vendored source.
     known = set(entries) | {SOURCES.relative_to(ROOT).as_posix()}
     for file in sorted(VENDOR.rglob("*")):
         rel = file.relative_to(ROOT).as_posix()
+        if "__pycache__" in file.parts:
+            continue
         if file.is_file() and rel not in known:
             lines.append(f"{rel}: not in SOURCES (added by hand? re-sync instead)")
     return lines
