@@ -1,11 +1,11 @@
 {
- "comment": "catalogue.source_hash(stack/images, <id>) computed with vendor/catalogue.py from Couchdogs 0df2de650d091cefcfc9209cf76a94b926672dfd, where these apps came from. Re-record only with a deliberate change to an image folder or to vendor/base.",
+ "comment": "catalogue.source_hash(stack/images, <id>) computed with vendor/catalogue.py from Couchdogs 0df2de650d091cefcfc9209cf76a94b926672dfd, where these apps came from. Re-record only with a deliberate change to an image folder or to vendor/base. steam re-recorded on purpose: Steam touch (nested display) and the power-service stand-in.",
  "base_ref": "0df2de650d091cefcfc9209cf76a94b926672dfd",
  "sources": {
   "es-de": "b7578e26f8565200fcc41ed6f3f8abc480616f5140012925e8e59974e88fc16c",
   "jellyfin": "188413ebfeea8302326adc50cfe1eeabde04bcb4385e0369ee8f132f08c05e82",
   "plex": "6f7c05dd9ae1683aa114f3947a0b90a1a4f7ce6c23a58cd4a3e8d33085e4d7cf",
-  "steam": "c4b1596ae3ca86aa1f0bba448ca02b07d93e9f9a787d0967c7c323de32c6231a",
+  "steam": "ee7d77e9dc31cdc07e4065b59740047f9e600bb84b6356ffa0c6b1e420be4938",
   "vacuumtube": "5320ebedba2ef6490af63f6d02279cb335cd43fe5eccd5792d0bbd825b806219"
  }
 }

@@ -68,6 +68,7 @@ jobs:
       - name: Bash is shellcheck-clean
         run: |
           shellcheck ci/*.sh apps/*/image/*.sh apps/steam/image/keep-big-picture \
+            apps/steam/image/steam-session apps/steam/image/tag-input-display \
             apps/es-de/image/overlay/50-couchdogs.sh
 
   plan:
