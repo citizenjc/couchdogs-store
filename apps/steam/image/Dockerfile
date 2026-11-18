@@ -16,7 +16,7 @@ FROM couchdogs-base:local
 # screen has no use for (zenity, polkit, xdg-desktop-portal,
 # firewalld, steam-devices' udev rules: padd makes the pads). dbus-daemon for
 # dbus-run-session, pciutils because Steam reads the GPU with lspci, xprop
-# for keep-big-picture.
+# for keep-big-picture, python3-gobject-base for power-service.
 RUN dnf -y install \
         bash tar xz bzip2-libs fontconfig glibc.i686 libatomic libcap libnsl \
         NetworkManager-libnm NetworkManager-libnm.i686 SDL3 SDL3.i686 \
@@ -26,7 +26,7 @@ RUN dnf -y install \
         mesa-dri-drivers.i686 mesa-libEGL.i686 mesa-libGL.i686 \
         mesa-vulkan-drivers.i686 nss nss.i686 openal-soft openal-soft.i686 \
         pipewire-libs.i686 pulseaudio-libs.i686 vulkan-loader.i686 \
-        dbus-daemon pciutils xprop \
+        dbus-daemon pciutils xprop python3-gobject-base \
     && dnf clean all
 
 # Valve's launcher 1.0.0.87 (repo.steampowered.com keeps versioned names);
@@ -59,5 +59,6 @@ RUN dnf -y install gamescope-3.16.29-1.fc45 \
 COPY --chmod=755 start.sh /usr/local/bin/couchdogs-start
 COPY --chmod=755 keep-big-picture /usr/local/bin/keep-big-picture
 COPY --chmod=755 tag-input-display /usr/local/bin/tag-input-display
+COPY --chmod=755 power-service /usr/local/bin/power-service
 COPY --chmod=755 steam-session /usr/local/bin/couchdogs-steam-session
 CMD ["/usr/local/bin/couchdogs-start"]

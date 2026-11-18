@@ -1,11 +1,24 @@
 #!/bin/bash
 # Runs inside the nested Gamescope (DISPLAY is its own Xwayland): starts the
 # Big Picture keeper on that display and names it on our window on the
-# screen's display (COUCHDOGS_OUTER_DISPLAY, from start.sh) for touch, then
-# becomes Steam. The keeper ends with the container.
+# screen's display (COUCHDOGS_OUTER_DISPLAY, from start.sh) for touch, gives
+# Steam a private system bus with power-service on it (Steam's "Turn off"
+# then ends Steam instead of a dark screen), then becomes Steam. The helpers
+# end with the container.
 set -euo pipefail
 keep-big-picture "$DISPLAY" &
 if [[ -n ${COUCHDOGS_OUTER_DISPLAY:-} ]]; then
     tag-input-display "$COUCHDOGS_OUTER_DISPLAY" "$DISPLAY" &
+fi
+# XDG_RUNTIME_DIR is start.sh's private folder. A missing bus only costs the
+# power menu, so Steam starts whatever happens here.
+bus=$XDG_RUNTIME_DIR/system_bus_socket
+# The stock session config on our own socket: Steam only needs a bus at
+# DBUS_SYSTEM_BUS_ADDRESS, not the system policy.
+if dbus-daemon --session --address="unix:path=$bus" --fork --nopidfile > /dev/null; then
+    export DBUS_SYSTEM_BUS_ADDRESS=unix:path=$bus
+    power-service "$PWD" &
+else
+    echo "couchdogs: no private system bus, Steam's power menu will not end Steam" >&2
 fi
 exec ./steam.sh "$@"

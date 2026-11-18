@@ -1,0 +1,101 @@
+#!/usr/bin/python3
+"""power-service: a stand-in for logind's power calls, so Steam's power menu
+ends Steam instead of leaving the screen dark.
+
+Big Picture's "Turn off", "Restart" and "Sleep" call
+org.freedesktop.login1.Manager on the system bus. The container has no system
+bus, so Steam logged "failed to connect to login1", hid its UI and waited for
+a power-off that never came: a dark screen with only Steam's screensaver. A
+console app has no machine to turn off; the household's host keeps running.
+So each of them asks Steam to shut down, and the container ends with it; the
+runner then shows the screen's Home.
+
+Runs on a private bus that steam-session starts (DBUS_SYSTEM_BUS_ADDRESS).
+Every call is logged, so a method Steam uses that this does not answer shows
+in the container's log. Usage: power-service STEAM_DIR
+"""
+import subprocess
+import sys
+
+from gi.repository import Gio, GLib
+
+NAME = "org.freedesktop.login1"
+PATH = "/org/freedesktop/login1"
+XML = """
+<node>
+  <interface name="org.freedesktop.login1.Manager">
+    <method name="PowerOff"><arg type="b" direction="in"/></method>
+    <method name="Reboot"><arg type="b" direction="in"/></method>
+    <method name="Suspend"><arg type="b" direction="in"/></method>
+    <method name="Hibernate"><arg type="b" direction="in"/></method>
+    <method name="PowerOffWithFlags"><arg type="t" direction="in"/></method>
+    <method name="RebootWithFlags"><arg type="t" direction="in"/></method>
+    <method name="SuspendWithFlags"><arg type="t" direction="in"/></method>
+    <method name="HibernateWithFlags"><arg type="t" direction="in"/></method>
+    <method name="CanPowerOff"><arg type="s" direction="out"/></method>
+    <method name="CanReboot"><arg type="s" direction="out"/></method>
+    <method name="CanSuspend"><arg type="s" direction="out"/></method>
+    <method name="CanHibernate"><arg type="s" direction="out"/></method>
+    <method name="CanHybridSleep"><arg type="s" direction="out"/></method>
+    <method name="CanSuspendThenHibernate"><arg type="s" direction="out"/></method>
+  </interface>
+</node>
+"""
+# Each of these ends Steam: there is no machine of its own to act on.
+ACTIONS = {"PowerOff", "Reboot", "Suspend", "Hibernate",
+           "PowerOffWithFlags", "RebootWithFlags", "SuspendWithFlags", "HibernateWithFlags"}
+# The hibernate kinds are answered "no" so Steam offers no extra entries.
+CAN = {"CanPowerOff": "yes", "CanReboot": "yes", "CanSuspend": "yes", "CanHibernate": "no",
+       "CanHybridSleep": "no", "CanSuspendThenHibernate": "no"}
+
+
+def log(message: str):
+    print(f"couchdogs: power-service: {message}", file=sys.stderr, flush=True)
+
+
+def main() -> int:
+    steam_dir = sys.argv[1] if len(sys.argv) > 1 else "."
+    node = Gio.DBusNodeInfo.new_for_xml(XML)
+    loop = GLib.MainLoop()
+    ending = False
+
+    def on_call(_conn, _sender, _path, _iface, method, _params, invocation):
+        nonlocal ending
+        if method in CAN:
+            invocation.return_value(GLib.Variant("(s)", (CAN[method],)))
+        elif method in ACTIONS:
+            invocation.return_value(None)
+            if not ending:
+                ending = True
+                log(f"{method}: asking Steam to shut down")
+                # Not waited for here: the reply above must reach Steam first.
+                subprocess.Popen(["timeout", "30", "./steam.sh", "-shutdown"], cwd=steam_dir,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        else:
+            invocation.return_dbus_error("org.freedesktop.DBus.Error.NotSupported",
+                                         f"{method} is not supported in a Couchdogs app")
+
+    def on_message(_conn, message, incoming):
+        # Every call, including ones GDBus answers itself (unknown methods,
+        # other objects): what Steam asks for that we lack shows in the log.
+        if incoming and message.get_message_type() == Gio.DBusMessageType.METHOD_CALL \
+                and message.get_interface() != "org.freedesktop.DBus":
+            log(f"call {message.get_interface()}.{message.get_member()} on {message.get_path()}")
+        return message
+
+    def on_bus(conn, _name):
+        conn.add_filter(on_message)
+        conn.register_object(PATH, node.interfaces[0], on_call, None, None)
+
+    def on_lost(_conn, _name):
+        log(f"could not own {NAME}")
+        loop.quit()
+
+    Gio.bus_own_name(Gio.BusType.SYSTEM, NAME, Gio.BusNameOwnerFlags.NONE,
+                     on_bus, None, on_lost)
+    loop.run()
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
