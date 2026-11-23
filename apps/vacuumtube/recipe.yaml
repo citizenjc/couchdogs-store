@@ -2,8 +2,9 @@
 # (image/ in this folder).
 id: vacuumtube
 title: YouTube
-# VacuumTube's own icon (MIT), in this app's folder.
-icon: vacuumtube.svg
+# Couchdogs' own icon (a TV with a play mark), not YouTube's logo: its
+# brand rules allow that only with a brand request.
+icon: youtube.svg
 image: couchdogs-vacuumtube:local
 mem_limit: 2g
 devices: [gpu, sound]

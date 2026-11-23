@@ -159,7 +159,7 @@ These apps came from Couchdogs, which built them on the work of others.
 
 | Part | From | Licence |
 |---|---|---|
-| App icons (`apps/*/<icon>`) | Each app's own icon: ES-DE's from its AppImage ([ES-DE](https://es-de.org)), Plex's from the Plex HTPC Flatpak (Plex trademark, shown only to open Plex), VacuumTube's from its app ([VacuumTube](https://github.com/shy1132/VacuumTube)), Jellyfin's from Jellyfin Desktop ([jellyfin-desktop](https://github.com/jellyfin/jellyfin-desktop)), Steam's from Valve's launcher (Valve trademark, shown only to open Steam) | as the app |
+| App icons (`apps/*/<icon>`) | Each app's own icon: ES-DE's from its AppImage ([ES-DE](https://es-de.org)), Plex's from the Plex HTPC Flatpak (Plex trademark, shown only to open Plex), YouTube's drawn for Couchdogs (a TV with a play mark, not YouTube's logo), Jellyfin's from Jellyfin Desktop ([jellyfin-desktop](https://github.com/jellyfin/jellyfin-desktop)), Steam's from Valve's launcher (Valve trademark, shown only to open Steam) | as the app |
 | How the ES-DE, Plex HTPC, Jellyfin and Steam images install their apps (`apps/*/image/`) | Wildlife app images ([gow](https://github.com/games-on-whales/gow) `c6f3f3d`), Games on Whales | MIT |
 | `vendor/base/` (entrypoint, device groups, udev hook) | Wildlife base image ([gow](https://github.com/games-on-whales/gow) `c6f3f3d`), Games on Whales | MIT |
 
