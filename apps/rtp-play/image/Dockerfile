@@ -36,10 +36,11 @@ rm -rf "$work"
 EOF2
 
 # TODO: the citizenjc/couchdogs-rtp-play GitHub release does not exist yet.
-# Replace RTP_PLAY_URL and RTP_PLAY_SHA256 below with the v0.1.0 release asset
-# (scripts/release.sh in that repo builds it and prints the hash) when the
-# orchestrator publishes the first release. Until then this image cannot
-# build, which is why the store branch is not pushed.
+# When the orchestrator publishes the first release, set RTP_PLAY_VERSION to
+# its tag, RTP_PLAY_URL to that release's couchdogs-rtp-play-<version>.tar.gz
+# asset, and RTP_PLAY_SHA256 to the sha256 that scripts/release.sh printed for
+# that tarball in the app repo. Until then this image cannot build, which is
+# why the store branch is not pushed.
 ARG RTP_PLAY_VERSION=0.1.0
 ARG RTP_PLAY_URL=https://github.com/citizenjc/couchdogs-rtp-play/releases/download/v0.1.0/couchdogs-rtp-play-0.1.0.tar.gz
 ARG RTP_PLAY_SHA256=0000000000000000000000000000000000000000000000000000000000000000
