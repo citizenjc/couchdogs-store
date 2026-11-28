@@ -2,6 +2,12 @@
 # Chromium's texts are in the release tree under /opt/rtp-play/electron; the
 # app's vendored hls.js and Quicksand carry theirs inside the release tarball
 # and are copied to /usr/share/licenses/couchdogs during the build.
+- name: RTP Play
+  version: 0.1.0
+  licence: MIT
+  source: https://github.com/citizenjc/couchdogs-rtp-play/tree/v0.1.0
+  licence_file: /opt/rtp-play/app/LICENSE
+  path: /opt/rtp-play
 - name: Electron
   version: 45.3.2
   licence: MIT
