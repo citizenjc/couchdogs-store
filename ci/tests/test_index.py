@@ -19,7 +19,7 @@ from conftest import REPO
 DIGEST = "sha256:" + "a" * 64
 REGISTRY = "ghcr.io/citizenjc"
 PULL_APPS = ("es-de", "jellyfin", "vacuumtube")
-HOST_APPS = ("plex", "steam")
+HOST_APPS = ("plex", "spotify", "steam")
 
 
 @pytest.fixture
