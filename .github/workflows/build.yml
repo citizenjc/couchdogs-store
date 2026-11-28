@@ -7,10 +7,11 @@
 # build folders, pushed as one signed OCI artifact).
 #
 # A pull request runs check, plan and `build`, which builds every changed app
-# and pushes nothing. Only a merge to main reaches `build_push` and `index`:
-# those two declare the `store-signing` environment, so the cosign key is only
-# readable by a job that ran on main (see README), and they are the only jobs
-# with packages: write.
+# (host-only ones too, then throws them away) and pushes nothing. Only a merge
+# to main reaches `build_push` and `index`: those two declare the
+# `store-signing` environment, so the cosign key is only readable by a job
+# that ran on main (see README), and they are the only jobs with
+# packages: write.
 #
 # Signing order is deliberate: an image is pushed, then signed; the index is
 # pushed under a run tag, that digest is signed, and only then does `latest`
@@ -115,8 +116,12 @@ jobs:
         id: matrix
         run: |
           set -euo pipefail
-          .venv/bin/python ci/index.py plan --root . --previous previous/index.json \
-            --registry "$REGISTRY" --out plan.json
+          # A pull request (or a manual run) also builds every changed
+          # redistribute: false app, to prove it builds before merge. A merge
+          # to main leaves those apps to the host, as before.
+          args=(--root . --previous previous/index.json --registry "$REGISTRY" --out plan.json)
+          [[ "$GITHUB_EVENT_NAME" == push ]] || args+=(--include-host)
+          .venv/bin/python ci/index.py plan "${args[@]}"
           {
             echo "matrix<<EOF"
             cat plan.json
@@ -126,6 +131,9 @@ jobs:
 
   # Pull requests and manual runs: build every changed app to prove it
   # compiles, with read-only permissions and no access to the signing key.
+  # This includes redistribute: false apps: their image is built and thrown
+  # away, never pushed, so a host-only failure (an extra-data Flatpak, a
+  # missing library) fails the pull request instead of the household.
   build:
     needs: plan
     if: github.event_name != 'push' && needs.plan.outputs.count != '0'
@@ -137,22 +145,28 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The docker driver, not a docker-container builder: it is what the
+      # household's server builds with (DEFAULT_BUILDER in Couchdogs'
+      # stack/runner/install.py). A host-only app must fail here the same way
+      # it would fail there, and the docker driver can see the base as an
+      # ordinary local image, just as the installer provides it.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # A docker-container builder cannot see the daemon's images, so the base
-      # goes out as an OCI layout, as images.yml does on a dispatch run. It is
-      # built in this job and not published: the store ships app images and the
-      # index, and the runner keeps its own base.
-      - name: Build the base into an OCI layout
+        with:
+          driver: docker
+      - name: Build the base as a local image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: vendor/base
-          outputs: type=oci,tar=false,name=couchdogs-base:local,dest=${{ runner.temp }}/base-oci
+          load: true
+          tags: couchdogs-installer-base:local
       - name: Build ${{ matrix.app }}
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: apps/${{ matrix.app }}/image
+          # The same named context the installer passes: the app's FROM
+          # couchdogs-base:local resolves to the local base image.
           build-contexts: |
-            couchdogs-base:local=oci-layout://${{ runner.temp }}/base-oci:local
+            couchdogs-base:local=docker-image://couchdogs-installer-base:local
           labels: |
             couchdogs.source=${{ matrix.source }}
           # Loaded so the notice inside the built image can be read, as the

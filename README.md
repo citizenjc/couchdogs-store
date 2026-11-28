@@ -19,7 +19,7 @@
 
 This is where the store starts, not where it ends. Missing an app your household uses? [Ask for it](https://github.com/citizenjc/couchdogs-store/issues/new?template=app-request.yml) (no code needed), or [add it yourself](#add-or-change-an-app).
 
-Every app runs in its own container with a memory limit, sees only the household folders it asks for (ROMs, media, games), and its store card says in plain words anything it needs beyond that. Images are signed, and Couchdogs refuses one that does not match the signed index. Plex's and Steam's licences may not allow publishing their images, so your server builds them itself when you install them, which takes longer the first time.
+Every app runs in its own container with a memory limit, sees only the household folders it asks for (ROMs, media, games), and its store card says in plain words anything it needs beyond that. Images are signed, and Couchdogs refuses one that does not match the signed index. Plex's, Spotify's and Steam's licences may not allow publishing their images, so your server builds them itself when you install them, which takes longer the first time.
 
 ## Add or change an app
 
@@ -30,6 +30,12 @@ sign-off). Then:
    couchdogs-<id>:local` and a `store:` block whose `build` is the same id.
 2. `apps/<id>/image/Dockerfile`, starting `FROM couchdogs-base:local`, and
    whatever it copies. Pin every version and check every download by hash.
+   Prefer the app's own release: its AppImage or its official package. Use a
+   Flatpak only when it carries the app itself (no `extra-data`). An
+   `extra-data` Flatpak downloads the app at install time and runs its
+   `apply_extra` in a sandbox a Docker build cannot create; download the same
+   file its manifest pins, check its sha256, and unpack it the way
+   `apply_extra` does (see `apps/spotify/image/`).
 3. `apps/<id>/image/third-party.yaml` for every non-package component (an
    AppImage, a tarball, anything under `/opt`): one entry with its name,
    version, licence, source URL, the licence text's path in the image, and its
@@ -58,8 +64,9 @@ python3 -m venv .venv
 `ci/requirements.txt` and `ci/requirements-test.txt` pin every package with the
 hashes PyPI publishes, so what runs in CI is the artifact that was reviewed.
 
-9. Open a PR. CI checks, lints, tests and builds every changed app without
-   pushing anything. A merge to `main` publishes.
+9. Open a PR. CI checks, lints, tests and builds every changed app, host-only
+   apps included (they build, then are discarded, never pushed). A merge to
+   `main` publishes.
 
 The recipe format is Couchdogs' own (the parser in `vendor/recipes.py` is the one the
 runner uses, so a recipe CI accepts is one the runner accepts). Mounts name a
@@ -67,7 +74,9 @@ household folder (`roms`, `bios`, `media`, `games`), never a host path.
 
 ## How it works
 
-CI builds each changed app, signs it, and publishes one signed index that every Couchdogs install reads. [docs/how-it-works.md](docs/how-it-works.md) covers the files, the published index, how CI decides what to rebuild, and the signing key.
+CI builds each changed app on a pull request, including the host-only ones,
+and discards the images; a merge publishes the ones whose licences allow it,
+signs them, and publishes one signed index that every Couchdogs install reads. [docs/how-it-works.md](docs/how-it-works.md) covers the files, the published index, how CI decides what to rebuild, and the signing key.
 
 ## Support the project
 

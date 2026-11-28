@@ -31,11 +31,18 @@ hashing belongs in Couchdogs; then run `ci/sync-vendor.sh <couchdogs checkout>
 ## Why some apps are built on the host
 
 `store.redistribute: false` means the app's licence may not allow publishing
-its image. Plex HTPC and Steam are marked so: their images never leave a
-household's own machine, CI never builds them, and the index carries the build
-folder (`build-<id>.tar.gz`) instead of an image digest. The runner builds such
-an app on the host from that folder, on the host's own base image, and compares
+its image. Plex HTPC, Spotify and Steam are marked so: their images never
+leave a household's own machine, and the index carries the build folder
+(`build-<id>.tar.gz`) instead of an image digest. The runner builds such an
+app on the host from that folder, on the host's own base image, and compares
 its `couchdogs.source` label the same way it compares a pulled image's.
+
+CI still builds a changed host app on every pull request (and manual run), with
+the same docker builder the host uses, then discards it: it is never pushed,
+uploaded, or written into the index. That is what makes a host-only failure
+like an extra-data Flatpak fail the pull request instead of a household's
+install. A merge to `main` does not build these apps; the host builds them at
+install time, as before.
 
 ## The published artifact
 
@@ -62,16 +69,22 @@ and the app's image folder (`ci/source.py`, on Couchdogs' own
 
 - The `plan` job compares each app's hash with the last index's. An unchanged
   app is not rebuilt: the new index repeats its image digest and size.
-- The hash covers `vendor/base` too, so a base change rebuilds every app.
+- A pull request or manual run also plans every changed `redistribute: false`
+  app (`--include-host`), so the `build` job proves it builds with the docker
+  driver the host uses. Those builds are discarded: no push, no artifact, no
+  index entry. A merge to `main` leaves them to the host, as the published
+  index always has.
+- The hash covers `vendor/base` too, so a base change rebuilds every app (and
+  rebuilds the changed host apps on a pull request).
 - The runner offers an update when an app's hash differs from the label on the
   installed image, and refuses a pulled image whose label does not match the
   index's hash.
 
 Jobs: `check` (vendor, lint, tests, shellcheck) -> `plan` (the apps to build)
--> `build` on a pull request (each changed app, pushed nowhere) or `build_push`
-on a merge to `main` (the same build, pushed and signed) -> `index`
-(`index.json`, `icons.tar.gz`, the `redistribute: false` build folders; pushed
-as one signed OCI artifact).
+-> `build` on a pull request (each changed app, including host-only ones,
+pushed nowhere) or `build_push` on a merge to `main` (the same build for
+publishable apps, pushed and signed) -> `index` (`index.json`, `icons.tar.gz`,
+the `redistribute: false` build folders; pushed as one signed OCI artifact).
 
 The `index` job runs on every merge to `main`, whether or not anything was
 built: a recipe, an icon or a Plex/Steam build folder changes with nothing to
