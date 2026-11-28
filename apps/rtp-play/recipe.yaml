@@ -14,7 +14,7 @@ copies: one
 # drives one shared pad here (ADR 0026).
 pads: one
 store:
-  about: "RTP's live TV and radio, with a guide, controller-first"
+  about: "Unofficial: RTP's live TV and radio, with a guide, controller-first"
   kind: watch
   size: 2g
   build: rtp-play
