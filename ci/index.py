@@ -164,14 +164,18 @@ def host_unchanged(previous_entry: dict | None, digest: str) -> bool:
         and previous_entry.get("source") == digest
 
 
-def plan(root: Path, registry: str, previous: dict | None, include_host: bool = False) -> dict:
+def plan(root: Path, registry: str, previous: dict | None, include_host: bool = False,
+         all_host: bool = False) -> dict:
     """The apps this run builds: changed source, and pullable at all.
 
     A redistribute: false app is left out on a merge to main: its build folder
-    travels in the artifact and the host builds it. A pull request or manual
-    run passes include_host, so every changed host app is built too, with the
-    docker driver the host uses, to prove it builds before merge (never pushed:
-    its licence keeps the image off the registry).
+    travels in the artifact and the host builds it. A pull request passes
+    include_host, so every changed host app is built too, with the docker
+    driver the host uses, to prove it builds before merge (never pushed: its
+    licence keeps the image off the registry). The weekly run, and a manual
+    dispatch, pass all_host, which builds every host app even when its source
+    has not changed: the pinned download behind one can disappear without this
+    repo changing, and only a build from the current pins notices.
     """
     old = {entry["id"]: entry for entry in (previous or {}).get("apps", [])}
     include = []
@@ -181,7 +185,7 @@ def plan(root: Path, registry: str, previous: dict | None, include_host: bool = 
         if redistributes(recipe):
             if reused(old.get(app), app, digest, registry) is None:
                 include.append({"app": app, "source": digest, "image": app_image(registry, app)})
-        elif include_host and not host_unchanged(old.get(app), digest):
+        elif all_host or (include_host and not host_unchanged(old.get(app), digest)):
             include.append({"app": app, "source": digest, "image": app_image(registry, app)})
     return {"include": include}
 
@@ -290,7 +294,10 @@ def main(argv: list[str]) -> int:
     plan_parser.add_argument("--out", type=Path, required=True)
     plan_parser.add_argument(
         "--include-host", action="store_true",
-        help="also build changed redistribute: false apps (pull requests and manual runs)")
+        help="also build changed redistribute: false apps (pull requests)")
+    plan_parser.add_argument(
+        "--all-host", action="store_true",
+        help="also build every redistribute: false app, changed or not (weekly and manual runs)")
 
     index_parser = commands.add_parser("index", help="write index.json and the artifact's tarballs")
     index_parser.add_argument("--root", type=Path, default=ROOT)
@@ -314,7 +321,8 @@ def main(argv: list[str]) -> int:
     try:
         previous = load_previous(args.previous)
         if args.command == "plan":
-            matrix = plan(root, args.registry, previous, include_host=args.include_host)
+            matrix = plan(root, args.registry, previous, include_host=args.include_host,
+                          all_host=args.all_host)
             args.out.write_text(json.dumps(matrix, indent=2) + "\n")
             print(f"plan: {len(matrix['include'])} app(s) to build"
                   + (": " + ", ".join(entry["app"] for entry in matrix["include"]) if matrix["include"] else ""))
