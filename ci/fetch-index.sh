@@ -43,8 +43,10 @@ case $image in
 esac
 
 mkdir -p "$folder"
-if ! oras manifest fetch "${oras_flags[@]}" --descriptor "$image:latest" \
-        > "$folder/.descriptor" 2> "$folder/.error"; then
+# Resolve the tag once, then verify and pull that digest. Never pull or verify
+# the tag again: if `latest` moved between two reads, the files would belong to
+# one digest while the signature vouched for another. A digest cannot move.
+if ! digest=$(oras resolve "${oras_flags[@]}" "$image:latest" 2> "$folder/.error"); then
     if grep -qiE ': not found|MANIFEST_UNKNOWN|NAME_UNKNOWN' "$folder/.error"; then
         echo "fetch: nothing published at $image:latest yet"
         find "$folder" -mindepth 1 -delete
@@ -55,15 +57,21 @@ if ! oras manifest fetch "${oras_flags[@]}" --descriptor "$image:latest" \
     find "$folder" -mindepth 1 -delete
     exit 1
 fi
-find "$folder" -mindepth 1 -delete
+rm -f "$folder/.error"
+if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
+    echo "fetch: oras resolve returned no digest for $image:latest: $digest" >&2
+    find "$folder" -mindepth 1 -delete
+    exit 1
+fi
 
-oras pull "${oras_flags[@]}" --no-tty -o "$folder" "$image:latest"
-# The digest the tag points at right now: what gets verified, and nothing else.
-digest=$(oras resolve "${oras_flags[@]}" "$image:latest")
+# Verify before downloading any layer, so an unsigned or forged artifact is
+# never written to the folder the plan and index jobs read.
 if ! cosign verify --key "$pub" "${cosign_flags[@]}" "$image@$digest" > "$folder/.verify" 2>&1; then
     echo "fetch: the published index does not verify with $pub: publishing a fresh one"
     find "$folder" -mindepth 1 -delete
     exit 0
 fi
-rm -f "$folder/.verify"
+find "$folder" -mindepth 1 -delete
+
+oras pull "${oras_flags[@]}" --no-tty -o "$folder" "$image@$digest"
 echo "fetch: using the signed index $image@$digest"
