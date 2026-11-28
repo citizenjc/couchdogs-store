@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Icon for the Spotify app: a speaker with sound waves, drawn in the style
+     of the store's other icons so it carries none of Spotify's logo. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4fb06d"/>
+      <stop offset="1" stop-color="#143d22"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- the speaker: a box with a cone -->
+  <path d="M120 206 H182 L262 140 V372 L182 306 H120 Z"
+        fill="#fff" stroke="#fff" stroke-width="20" stroke-linejoin="round"/>
+  <!-- two sound waves -->
+  <path d="M316 196 Q350 256 316 316" fill="none" stroke="#fff" stroke-width="28" stroke-linecap="round"/>
+  <path d="M362 150 Q426 256 362 362" fill="none" stroke="#fff" stroke-width="28" stroke-linecap="round"/>
+</svg>

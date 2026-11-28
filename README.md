@@ -15,6 +15,7 @@
 | <img src="apps/plex/plex.png" width="40" alt=""> | **Plex** | Plex HTPC: your Plex server's films, shows and music | Watch |
 | <img src="apps/jellyfin/jellyfin.svg" width="40" alt=""> | **Jellyfin** | Jellyfin Desktop: your Jellyfin server's films, shows and music | Watch |
 | <img src="apps/vacuumtube/youtube.svg" width="40" alt=""> | **YouTube** | YouTube's TV app ([VacuumTube](https://github.com/shy1132/VacuumTube)), with controller support | Watch |
+| <img src="apps/spotify/spotify.svg" width="40" alt=""> | **Spotify** | Spotify's desktop client ([Flathub](https://flathub.org/apps/com.spotify.Client)); the TV also becomes a Spotify Connect speaker for your phone | Watch |
 
 This is where the store starts, not where it ends. Missing an app your household uses? [Ask for it](https://github.com/citizenjc/couchdogs-store/issues/new?template=app-request.yml) (no code needed), or [add it yourself](#add-or-change-an-app).
 
