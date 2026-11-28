@@ -1,0 +1,28 @@
+# ADR 0045: what this image adds beyond its Fedora packages. Electron's and
+# Chromium's texts are in the release tree under /opt/rtp-play/electron; the
+# app's vendored hls.js and Quicksand carry theirs inside the release tarball
+# and are copied to /usr/share/licenses/couchdogs during the build.
+- name: Electron
+  version: 45.3.2
+  licence: MIT
+  source: https://github.com/electron/electron/tree/v45.3.2
+  licence_file: /opt/rtp-play/electron/LICENSE
+  path: /opt/rtp-play
+- name: Chromium
+  version: 156.0.8078.100
+  licence: BSD-3-Clause and others
+  source: https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.100
+  licence_file: /opt/rtp-play/electron/LICENSES.chromium.html
+  path: /opt/rtp-play
+- name: hls.js
+  version: 1.7.4
+  licence: Apache-2.0
+  source: https://github.com/video-dev/hls.js/tree/v1.7.4
+  licence_file: /usr/share/licenses/couchdogs/hls.js-LICENSE
+  path: /opt/rtp-play
+- name: Quicksand
+  version: 3.006
+  licence: SIL OFL 1.1
+  source: https://github.com/andrew-paglinawan/QuicksandFamily
+  licence_file: /usr/share/licenses/couchdogs/Quicksand-OFL.txt
+  path: /opt/rtp-play
