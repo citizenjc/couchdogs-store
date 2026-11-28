@@ -1,0 +1,24 @@
+# YouTube Music's TV layout through VacuumTube, on Couchdogs' base image
+# (image/ in this folder). Same pinned release as the YouTube app; the image
+# patches in a start URL and opens music.youtube.com/tv.
+id: youtube-music
+title: YouTube Music
+# Couchdogs' own icon (a TV with a music note), not YouTube's or YouTube
+# Music's logo: their brand rules allow that only with a brand request.
+icon: youtube-music.svg
+image: couchdogs-youtube-music:local
+mem_limit: 2g
+devices: [gpu, sound]
+# Settings and the Google sign-in (~/.config/VacuumTube).
+# Chromium locks its profile folder: a second copy on the same folder would
+# not start.
+copies: one
+# Chromium (Electron) reads only the uinput pad plugged last: every pad on
+# the screen drives one shared pad here (ADR 0026).
+pads: one
+store:
+  # Music has no kind of its own yet; "watch" is the media row.
+  about: "YouTube Music's TV layout, with controller support"
+  kind: watch
+  size: 2g
+  build: youtube-music

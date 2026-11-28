@@ -1,0 +1,80 @@
+# VacuumTube 2.1.0, github.com/shy1132/VacuumTube, commit
+# c41837214a509e81d3e65c60ee02a63976e7a39d (tag v2.1.0).
+#
+# Why: Couchdogs' YouTube Music app reuses this MIT release, but src/index.js
+# hardcodes https://www.youtube.com/tv, and src/preload/index.js only loads
+# its modules on that host. This makes the start URL a --url option (default
+# unchanged) and, on the Music host, loads only the modules that do not
+# depend on YouTube TV's page: controller input and its volume keys, a clean
+# exit and reload, and F11. Everything else is upstream as released.
+#
+# Applied at image build time, after the release's app.asar is unpacked into
+# resources/app. Not offered upstream: it exists only for this second app.
+--- a/src/index.js
++++ b/src/index.js
+@@ -17,7 +17,8 @@
+     width: { type: 'string' },
+     height: { type: 'string' },
+     portable: { type: 'string', short: 'p', optionalValue: true }, //the path is optional
+-    deeplink: { type: 'string' } //always takes the next argument, unlike a positional url
++    deeplink: { type: 'string' }, //always takes the next argument, unlike a positional url
++    url: { type: 'string' } //start URL; defaults to youtube.com/tv below
+ }
+ 
+ const argv = parseCommandLine(process.argv.slice(process.defaultApp ? 2 : 1))
+@@ -42,7 +43,7 @@
+ const ua = require('./ua.js')
+ 
+ //code
+-const youtubeUrl = 'https://www.youtube.com/tv'
++const youtubeUrl = argv['url'] || 'https://www.youtube.com/tv'
+ const runningOnSteam = process.env.SteamOS === '1' && process.env.SteamGamepadUI === '1'
+ 
+ let win;
+--- a/src/preload/index.js
++++ b/src/preload/index.js
+@@ -1,24 +1,43 @@
+-if (location.host === 'www.youtube.com' && location.pathname === '/tv') {
++const onYouTubeTv = location.host === 'www.youtube.com' && location.pathname === '/tv'
++const onMusic = location.host === 'music.youtube.com'
++
++if (onYouTubeTv || onMusic) {
+     const xhrModifiers = require('./util/xhrModifiers')
+     xhrModifiers.block() //it makes an xhr request pretty fast as soon as it loads, so fast that some modules don't have time to modify it...
+ 
+     const fs = require('fs')
+     const path = require('path')
+ 
++    //music.youtube.com/tv is a leanback page too, but most of these modules
++    //read youtube.com/tv's DOM and data shapes. Only load the ones that do
++    //not depend on that page: controller input (and its volume keys), a clean
++    //exit and reload, and F11. The page keeps its own CSP.
++    const musicModules = new Set([
++        'controller-support',
++        'volume-control',
++        'fix-exit',
++        'fix-reloads',
++        'no-f11'
++    ])
++
+     let modulesPath = path.join(__dirname, 'modules')
+     let moduleFiles = fs.readdirSync(modulesPath, { withFileTypes: true })
+ 
+     let modules = []
+     for (let file of moduleFiles) {
+         let modulePath;
++        let name;
+         if (file.isDirectory()) {
++            name = file.name
+             modulePath = path.join(modulesPath, file.name + '/index.js')
+         } else if (file.name.endsWith('.js')) {
++            name = file.name.replace(/\.js$/, '')
+             modulePath = path.join(modulesPath, file.name)
+         } else {
+             continue;
+         }
+ 
++        if (onMusic && !musicModules.has(name)) continue;
+         modules.push(require(modulePath))
+     }
+ 

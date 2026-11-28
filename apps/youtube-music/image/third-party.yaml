@@ -1,0 +1,21 @@
+# ADR 0045: what this image adds beyond its Fedora packages. The release tree
+# under /opt/vacuumtube ships Electron's and Chromium's licence texts; the app's
+# own MIT text is fetched from the release tag. This is the same VacuumTube
+# release as the YouTube image, unpacked to resources/app so its start URL can
+# be patched (see vacuumtube-music.patch).
+- name: VacuumTube
+  version: 2.1.0
+  licence: MIT
+  source: https://github.com/shy1132/VacuumTube/tree/v2.1.0
+  licence_file: /usr/share/licenses/couchdogs/vacuumtube-LICENSE
+  path: /opt/vacuumtube
+- name: Electron
+  version: 45.3.2
+  licence: MIT
+  source: https://github.com/electron/electron/tree/v45.3.2
+  licence_file: /opt/vacuumtube/LICENSE.electron.txt
+- name: Chromium
+  version: 156.0.8078.100
+  licence: BSD-3-Clause and others
+  source: https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.100
+  licence_file: /opt/vacuumtube/LICENSES.chromium.html
