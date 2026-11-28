@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A problem with Couchdogs itself (not one store app)
+    url: https://github.com/citizenjc/couchdogs/issues
+    about: The TV shell, the runner, installing, or the client app.

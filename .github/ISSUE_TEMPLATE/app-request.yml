@@ -1,0 +1,31 @@
+name: App request
+description: Ask for an app in the store. No code needed.
+title: "App request: "
+labels: ["app request"]
+body:
+  - type: input
+    id: app
+    attributes:
+      label: App
+      description: Its name and a link to it.
+      placeholder: "Spotify, https://www.spotify.com"
+    validations:
+      required: true
+  - type: textarea
+    id: use
+    attributes:
+      label: What would you use it for?
+      description: What your household would do with it on the TV or another screen.
+    validations:
+      required: true
+  - type: textarea
+    id: linux
+    attributes:
+      label: Is there a Linux version?
+      description: An official download, Flatpak, AppImage or a web app, if you know. "Not sure" is fine.
+  - type: checkboxes
+    id: build
+    attributes:
+      label: Building it
+      options:
+        - label: I'd like to try building it myself (see "Add or change an app" in the README).

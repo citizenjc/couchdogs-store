@@ -16,7 +16,7 @@
 | <img src="apps/jellyfin/jellyfin.svg" width="40" alt=""> | **Jellyfin** | Jellyfin Desktop: your Jellyfin server's films, shows and music | Watch |
 | <img src="apps/vacuumtube/youtube.svg" width="40" alt=""> | **YouTube** | YouTube's TV app ([VacuumTube](https://github.com/shy1132/VacuumTube)), with controller support | Watch |
 
-This is where the store starts, not where it ends. Missing an app your household uses? [Add it](#add-or-change-an-app), or open an issue asking for it.
+This is where the store starts, not where it ends. Missing an app your household uses? [Ask for it](https://github.com/citizenjc/couchdogs-store/issues/new?template=app-request.yml) (no code needed), or [add it yourself](#add-or-change-an-app).
 
 Every app runs in its own container with a memory limit, sees only the household folders it asks for (ROMs, media, games), and its store card says in plain words anything it needs beyond that. Images are signed, and Couchdogs refuses one that does not match the signed index. Plex's and Steam's licences may not allow publishing their images, so your server builds them itself when you install them, which takes longer the first time.
 
@@ -32,7 +32,14 @@ sign-off). Then:
 3. `apps/<id>/<icon>` and `icon: <file>` in the recipe (a file name, no path).
 4. Any `security:` entry needs a `why:` line, in plain words: it loosens
    Docker's sandbox and the household sees that line on the app's card.
-5. Run the checks before opening a PR:
+5. Record the app's source hash: `python3 ci/source.py` prints every
+   app's hash; add your app's line to `ci/tests/app_sources.json`. The tests
+   hold every published image to its recorded hash, so an image never changes
+   by accident. Record it again whenever you change `apps/<id>/image/`.
+6. If the app's licence does not allow publishing its image
+   (`redistribute: false`, built on the household's server like Plex), add its
+   id to `HOST_APPS` in `ci/tests/test_index.py`, so that choice is deliberate.
+7. Run the checks before opening a PR:
 
 ```bash
 python3 -m venv .venv
@@ -45,7 +52,7 @@ python3 -m venv .venv
 `ci/requirements.txt` and `ci/requirements-test.txt` pin every package with the
 hashes PyPI publishes, so what runs in CI is the artifact that was reviewed.
 
-6. Open a PR. CI checks, lints, tests and builds every changed app without
+8. Open a PR. CI checks, lints, tests and builds every changed app without
    pushing anything. A merge to `main` publishes.
 
 The recipe format is Couchdogs' own (the parser in `vendor/recipes.py` is the one the
