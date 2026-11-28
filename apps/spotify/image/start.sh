@@ -28,7 +28,19 @@ mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/spotify"
 # Chromium does not scale itself to a TV: on a 4K screen the desktop layout
 # came out a quarter of the size and unreadable from the couch. Scale to the
 # screen as if it were 1080p (1 on a 1080p TV, 2 on 4K), read from X.
+width=$(xwininfo -root | awk '/Width:/ {print $2}')
 height=$(xwininfo -root | awk '/Height:/ {print $2}')
 scale=$(awk -v h="${height:-1080}" 'BEGIN { s = h / 1080; if (s < 1) s = 1; printf "%.2f", s }')
+
+# Spotify opens at its minimum size (800x600 times the scale, so 4:3) and
+# Gamescope fits that to the screen with black bars at the sides. Gamescope
+# does not resize X clients itself, but it honours the client's own size:
+# once the main window shows, size it to the screen (measured on the TV
+# 2026-11-29: 1600x1200 pillarboxed, full screen after the resize). The
+# search times out on its own if the window never shows.
+if [[ -n ${width:-} && -n ${height:-} ]]; then
+    timeout 120 xdotool search --sync --onlyvisible --class '^spotify$' \
+        windowsize %@ "$width" "$height" windowmove %@ 0 0 >/dev/null 2>&1 &
+fi
 
 exec dbus-run-session -- /opt/spotify/bin/spotify --force-device-scale-factor="$scale" "$@"

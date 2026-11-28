@@ -15,13 +15,14 @@ FROM couchdogs-base:local
 # ffmpeg-free is the libavcodec/librvorbis the deb recommends for local files.
 # dbus-daemon for dbus-run-session in start.sh: without a session bus the
 # client never maps its window (measured on the host 2026-11-28). xwininfo
-# reads the screen's height for the scale in start.sh.
+# reads the screen's height for the scale in start.sh, and xdotool sizes the
+# window to the screen.
 # The build fails at the ldd check below if anything is still missing.
 RUN dnf -y install \
         squashfs-tools gtk3 nss nspr atk at-spi2-atk at-spi2-core cups-libs \
         dbus-libs alsa-lib libatomic libXcomposite libXdamage libXfixes \
         libXrandr libxkbcommon libdbusmenu-gtk3 libayatana-appindicator-gtk3 \
-        xdg-utils ffmpeg-free dbus-daemon xwininfo \
+        xdg-utils ffmpeg-free dbus-daemon xwininfo xdotool \
     && dnf clean all
 
 # The snap Flathub's manifest at a3afae1 pins: appdata says 1.2.95.453, snap
