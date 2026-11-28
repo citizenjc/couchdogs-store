@@ -21,7 +21,7 @@
 # move to it (ci/publish-index.sh). Nothing resolves a tag before the bytes
 # behind it are signed.
 #
-# Actions are pinned by commit sha, as images.yml does.
+# Actions are pinned by commit sha, as Couchdogs' images.yml does.
 name: build
 
 on:
@@ -323,7 +323,7 @@ jobs:
   index:
     needs: [plan, build_push]
     # Every push to main publishes an index, whether or not anything was
-    # built: a recipe, an icon or a Plex/Steam build folder changes without an
+    # built: a recipe, an icon or a host app's build folder changes without an
     # image build, and households only see it through a new index. A skipped
     # build (nothing to rebuild) or jobs skipped earlier are fine; a failed or
     # cancelled run leaves the published index in place.

@@ -311,8 +311,9 @@ def test_an_unchanged_tree_compares_equal_apart_from_the_serial(root, tmp_path):
 
 
 def test_a_changed_build_folder_is_a_change(root, tmp_path):
-    # Plex and Steam are never in the build matrix, so their build folder is
-    # the only thing that carries a fix there: it must not compare equal.
+    # A merge to main does not build Plex, Spotify or Steam, so their build
+    # folder is the only thing that carries a fix to households: it must not
+    # compare equal, or nobody would fetch the fix.
     first, second = tmp_path / "first", tmp_path / "second"
     index_mod.write_out(first, root, publish(root))
     (root / "apps/plex/image/start.sh").write_text("#!/bin/bash\nexit 0\n")

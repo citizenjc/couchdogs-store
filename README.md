@@ -88,15 +88,15 @@ These apps came from Couchdogs, which built them on the work of others.
 
 | Part | From | Licence |
 |---|---|---|
-| App icons (`apps/*/<icon>`) | Each app's own icon: ES-DE's from its AppImage ([ES-DE](https://es-de.org)), Plex's from the Plex HTPC Flatpak (Plex trademark, shown only to open Plex), YouTube's drawn for Couchdogs (a TV with a play mark, not YouTube's logo), Jellyfin's from Jellyfin Desktop ([jellyfin-desktop](https://github.com/jellyfin/jellyfin-desktop)), Steam's from Valve's launcher (Valve trademark, shown only to open Steam) | as the app |
+| App icons (`apps/*/<icon>`) | Each app's own icon: ES-DE's from its AppImage ([ES-DE](https://es-de.org)), Plex's from the Plex HTPC Flatpak (Plex trademark, shown only to open Plex), YouTube's drawn for Couchdogs (a TV with a play mark, not YouTube's logo), Jellyfin's from Jellyfin Desktop ([jellyfin-desktop](https://github.com/jellyfin/jellyfin-desktop)), Steam's from Valve's launcher (Valve trademark, shown only to open Steam), Spotify's from its Flathub package ([com.spotify.Client](https://github.com/flathub/com.spotify.Client) `a3afae1`, Spotify trademark, shown only to open Spotify) | as the app |
 | How the ES-DE, Plex HTPC, Jellyfin and Steam images install their apps (`apps/*/image/`) | Wildlife app images ([gow](https://github.com/games-on-whales/gow) `c6f3f3d`), Games on Whales | MIT |
 | `vendor/base/` (entrypoint, device groups, udev hook) | Wildlife base image ([gow](https://github.com/games-on-whales/gow) `c6f3f3d`), Games on Whales | MIT |
 
 The apps themselves keep their own licences: ES-DE (MIT), Dolphin (GPL-2.0+),
 PCSX2 (GPL-3.0+), Cemu (MPL-2.0), RetroArch (GPL-3.0), Gamescope
 (BSD-2-Clause), Plex HTPC (proprietary, from Flathub), VacuumTube (MIT),
-Jellyfin Desktop (GPL-2.0), Steam (proprietary, Valve; downloaded by its own
-launcher).
+Jellyfin Desktop (GPL-2.0), Spotify (proprietary, from its Flathub package),
+Steam (proprietary, Valve; downloaded by its own launcher).
 
 ## Licence
 
