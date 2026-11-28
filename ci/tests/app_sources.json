@@ -1,12 +1,12 @@
 {
- "comment": "catalogue.source_hash(stack/images, <id>) computed with vendor/catalogue.py from Couchdogs 0df2de650d091cefcfc9209cf76a94b926672dfd, where these apps came from. Re-record only with a deliberate change to an image folder or to vendor/base. steam re-recorded on purpose: Steam touch (nested display) and the power-service stand-in.",
- "base_ref": "0df2de650d091cefcfc9209cf76a94b926672dfd",
+ "comment": "catalogue.source_hash(stack/images, <id>) computed with vendor/catalogue.py from Couchdogs 8876a13c103d5584feb040b002390cb726efea3d, where these apps came from. Re-record only with a deliberate change to an image folder or to vendor/base. Re-recorded for ADR 0045: the base now carries and runs couchdogs-notice, and es-de and vacuumtube declare their /opt components in third-party.yaml. steam re-recorded on purpose: Steam touch (nested display) and the power-service stand-in.",
+ "base_ref": "8876a13c103d5584feb040b002390cb726efea3d",
  "sources": {
-  "es-de": "b7578e26f8565200fcc41ed6f3f8abc480616f5140012925e8e59974e88fc16c",
-  "jellyfin": "188413ebfeea8302326adc50cfe1eeabde04bcb4385e0369ee8f132f08c05e82",
-  "plex": "6f7c05dd9ae1683aa114f3947a0b90a1a4f7ce6c23a58cd4a3e8d33085e4d7cf",
-  "spotify": "6b41d5bc8c8c28ab4fa9898ba57dc64233395633603cf7174ab512c838835dba",
-  "steam": "ee7d77e9dc31cdc07e4065b59740047f9e600bb84b6356ffa0c6b1e420be4938",
-  "vacuumtube": "5320ebedba2ef6490af63f6d02279cb335cd43fe5eccd5792d0bbd825b806219"
+  "es-de": "1602865ce1ab29bbd463dd9831d275737e2c31f30a2192953060ec9232bfafc1",
+  "jellyfin": "2eaec78ac504639cd4546165476ca75cf247dd86233c672ca96209996cc6c2db",
+  "plex": "d0b55baada2e7fb651ddebca67f6bae072b0a4e58aaf84fe19577cfc3b5a07e5",
+  "spotify": "0284c7810495e8b0d780d6aa4e2023d57c05b5b4d34b823eecf1f1f2fc580fc0",
+  "steam": "7704f779b0d3b596802128e760c8ca5d7c181e922b7b4a6e44a1b4f31973ead5",
+  "vacuumtube": "be56d3ae428f6ce90fbf48d56d977c1f2fcb16bfbf011acbce3f6615aa8acf21"
  }
 }

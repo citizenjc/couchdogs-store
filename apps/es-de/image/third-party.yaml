@@ -1,0 +1,27 @@
+# ADR 0045: what this image adds beyond its Fedora packages. The emulators
+# are extracted AppImages under /opt; RetroArch is a Fedora package and comes
+# from the rpm list. ES-DE's own licence text is the one its AppImage ships.
+- name: ES-DE
+  version: 3.5.0
+  licence: MIT
+  source: https://gitlab.com/es-de/emulationstation-de/-/tree/v3.5.0
+  licence_file: /opt/es-de/usr/share/es-de/LICENSE
+  path: /opt/es-de
+- name: Dolphin
+  version: 2609a
+  licence: GPL-2.0-or-later
+  source: https://github.com/dolphin-emu/dolphin/tree/2609a
+  licence_file: /usr/share/licenses/couchdogs/dolphin-COPYING
+  path: /opt/dolphin-emu
+- name: PCSX2
+  version: 2.8.2
+  licence: GPL-3.0-or-later
+  source: https://github.com/PCSX2/pcsx2/tree/v2.8.2
+  licence_file: /usr/share/licenses/couchdogs/pcsx2-COPYING.GPLv3
+  path: /opt/pcsx2
+- name: Cemu
+  version: 2.6
+  licence: MPL-2.0
+  source: https://github.com/cemu-project/Cemu/tree/v2.6
+  licence_file: /usr/share/licenses/couchdogs/cemu-LICENSE.txt
+  path: /opt/cemu
