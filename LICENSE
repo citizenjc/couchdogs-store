@@ -1,14 +1,31 @@
-Couchdogs store
+MIT License
 
-This repository is private and nothing in it is published for reuse. It holds
-the app recipes, image build folders and icons that the Couchdogs project
-installs, plus the scripts that check and publish them.
+Copyright (c) 2026 The Couchdogs contributors
 
-Third-party parts keep their own licences and say where they came from in
-README.md's credits and in each file's header: the Wildlife base image and the
-app install methods (Games on Whales, MIT), the app icons (each app's own), and
-the apps themselves (ES-DE, Dolphin, PCSX2, Cemu, RetroArch, Gamescope,
-VacuumTube, Jellyfin Desktop: free software; Plex HTPC and Steam: proprietary,
-never redistributed from here).
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-A licence for our own files is chosen if and when this repo is made public.
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+The MIT licence above covers this repository's own files. Third-party parts
+keep their own licences and say where they came from in README.md's credits
+and in each file's header: the Wildlife base image and the app install methods
+(Games on Whales, MIT), the app icons (each app's own), and the apps
+themselves (ES-DE, Dolphin, PCSX2, Cemu, RetroArch, Gamescope, VacuumTube,
+Jellyfin Desktop: free software; Plex HTPC and Steam: proprietary, never
+redistributed from here).
