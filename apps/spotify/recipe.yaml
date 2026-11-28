@@ -1,8 +1,8 @@
 # Spotify's desktop client, on Couchdogs' base image (image/ in this folder).
 id: spotify
 title: Spotify
-# Couchdogs-style icon (a speaker with sound waves), not Spotify's logo: its
-# brand rules allow that only with permission.
+# Spotify's own icon, from the Flathub package (Spotify trademark, shown
+# only to open Spotify), in this app's folder.
 icon: spotify.svg
 image: couchdogs-spotify:local
 mem_limit: 2g
