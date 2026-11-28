@@ -75,4 +75,13 @@ EOF
 COPY --chmod=644 overlay/50-couchdogs.sh /etc/cont-init.d/50-couchdogs.sh
 COPY overlay/dolphin-emu/ /couchdogs/overlay/dolphin-emu/
 COPY --chmod=755 start.sh /usr/local/bin/couchdogs-start
+
+# The third-party notice (ADR 0045). ES-DE's text is in its AppImage; the
+# emulators without one get their upstream licence at the pinned tag. The base
+# ran the tool, but this image adds the /opt folders, so it runs again last.
+COPY --chmod=644 third-party.yaml /usr/share/licenses/couchdogs/third-party.yaml
+ADD --checksum=sha256:695114256e306a5e1ca407bc6e2a11877b112328dbe990253b52f59726e01b4b https://raw.githubusercontent.com/dolphin-emu/dolphin/2609a/COPYING /usr/share/licenses/couchdogs/dolphin-COPYING
+ADD --checksum=sha256:8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903 https://raw.githubusercontent.com/PCSX2/pcsx2/v2.8.2/COPYING.GPLv3 /usr/share/licenses/couchdogs/pcsx2-COPYING.GPLv3
+ADD --checksum=sha256:1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5 https://raw.githubusercontent.com/cemu-project/Cemu/v2.6/LICENSE.txt /usr/share/licenses/couchdogs/cemu-LICENSE.txt
+RUN couchdogs-notice
 CMD ["/usr/local/bin/couchdogs-start"]

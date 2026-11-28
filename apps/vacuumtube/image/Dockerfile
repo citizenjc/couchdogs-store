@@ -35,4 +35,11 @@ rm -rf "$work"
 EOF2
 
 COPY --chmod=755 start.sh /usr/local/bin/couchdogs-start
+
+# The third-party notice (ADR 0045). Electron's and Chromium's texts are in the
+# release tree; VacuumTube's own MIT text comes from its release tag. The base
+# ran the tool, but this image adds /opt/vacuumtube, so it runs again last.
+COPY --chmod=644 third-party.yaml /usr/share/licenses/couchdogs/third-party.yaml
+ADD --checksum=sha256:298749dc21f7c3747cef0f15ce93e7d2c275a47af6f860377c310858f15e315a https://raw.githubusercontent.com/shy1132/VacuumTube/v2.1.0/LICENSE /usr/share/licenses/couchdogs/vacuumtube-LICENSE
+RUN couchdogs-notice
 CMD ["/usr/local/bin/couchdogs-start"]

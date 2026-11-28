@@ -30,17 +30,22 @@ sign-off). Then:
    couchdogs-<id>:local` and a `store:` block whose `build` is the same id.
 2. `apps/<id>/image/Dockerfile`, starting `FROM couchdogs-base:local`, and
    whatever it copies. Pin every version and check every download by hash.
-3. `apps/<id>/<icon>` and `icon: <file>` in the recipe (a file name, no path).
-4. Any `security:` entry needs a `why:` line, in plain words: it loosens
+3. `apps/<id>/image/third-party.yaml` for every non-package component (an
+   AppImage, a tarball, anything under `/opt`): one entry with its name,
+   version, licence, source URL, the licence text's path in the image, and its
+   `/opt` folder. Copy the file into the image and run `couchdogs-notice` as
+   the last build step (ADR 0045).
+4. `apps/<id>/<icon>` and `icon: <file>` in the recipe (a file name, no path).
+5. Any `security:` entry needs a `why:` line, in plain words: it loosens
    Docker's sandbox and the household sees that line on the app's card.
-5. Record the app's source hash: `python3 ci/source.py` prints every
+6. Record the app's source hash: `python3 ci/source.py` prints every
    app's hash; add your app's line to `ci/tests/app_sources.json`. The tests
    hold every published image to its recorded hash, so an image never changes
    by accident. Record it again whenever you change `apps/<id>/image/`.
-6. If the app's licence does not allow publishing its image
+7. If the app's licence does not allow publishing its image
    (`redistribute: false`, built on the household's server like Plex), add its
    id to `HOST_APPS` in `ci/tests/test_index.py`, so that choice is deliberate.
-7. Run the checks before opening a PR:
+8. Run the checks before opening a PR:
 
 ```bash
 python3 -m venv .venv
@@ -53,7 +58,7 @@ python3 -m venv .venv
 `ci/requirements.txt` and `ci/requirements-test.txt` pin every package with the
 hashes PyPI publishes, so what runs in CI is the artifact that was reviewed.
 
-8. Open a PR. CI checks, lints, tests and builds every changed app without
+9. Open a PR. CI checks, lints, tests and builds every changed app without
    pushing anything. A merge to `main` publishes.
 
 The recipe format is Couchdogs' own (the parser in `vendor/recipes.py` is the one the

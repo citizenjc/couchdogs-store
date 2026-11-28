@@ -155,6 +155,12 @@ jobs:
             couchdogs-base:local=oci-layout://${{ runner.temp }}/base-oci:local
           labels: |
             couchdogs.source=${{ matrix.source }}
+          # Loaded so the notice inside the built image can be read, as the
+          # main repo's images.yml does.
+          load: true
+          tags: ${{ matrix.image }}:ci
+      - name: Check the third-party notice (ADR 0045)
+        run: docker run --rm --entrypoint cat "${{ matrix.image }}:ci" /usr/share/licenses/couchdogs/THIRD-PARTY.md > /dev/null
 
   # Merges to main: the same build, pushed and signed. The environment keeps
   # the key out of every job that can run on a pull request.
@@ -164,7 +170,9 @@ jobs:
     runs-on: ubuntu-latest
     environment: store-signing
     permissions:
-      contents: read
+      # contents: write to attach GPL source archives to a release named for
+      # the image digest (ADR 0045).
+      contents: write
       packages: write
     strategy:
       fail-fast: false
@@ -206,6 +214,8 @@ jobs:
           # compressed download.
           load: true
           tags: ${{ matrix.image }}:ci
+      - name: Check the third-party notice (ADR 0045)
+        run: docker run --rm --entrypoint cat "${{ matrix.image }}:ci" /usr/share/licenses/couchdogs/THIRD-PARTY.md > /dev/null
       - name: Push, measure and record the digest
         id: record
         env:
@@ -242,6 +252,38 @@ jobs:
           trap 'rm -f "$key"' EXIT
           cosign sign --yes --key "$key" --signing-config "$RUNNER_TEMP/none.json" \
             "${{ matrix.image }}@${{ steps.record.outputs.digest }}"
+      # ADR 0045: a published image that bundles a GPL component must offer that
+      # component's source. Package and Flathub sources are linked from the
+      # notice; the declared AppImages get their pinned upstream tag tarball
+      # attached to a release named for this image's digest.
+      - name: Attach GPL source archives for ${{ matrix.app }}
+        if: matrix.app == 'es-de'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APP: ${{ matrix.app }}
+          DIGEST: ${{ steps.record.outputs.digest }}
+        run: |
+          set -euo pipefail
+          # Pinned by tag, and checked against the sha256 GitHub served for
+          # that tag's archive (read 2026-11-28).
+          declare -A archives=(
+            [dolphin-2609a.tar.gz]=6e813c7994e093d9c95c208cafe5a36baf2a85a0aa46c60f31a37528baba9a13
+            [pcsx2-v2.8.2.tar.gz]=8d1762d568c92198e61a284064d0e5c0d2c6ab1c5bac60ef1330dd0fe44d10a7
+          )
+          mkdir -p source
+          curl -fsSL --retry 5 -o source/dolphin-2609a.tar.gz https://github.com/dolphin-emu/dolphin/archive/refs/tags/2609a.tar.gz
+          curl -fsSL --retry 5 -o source/pcsx2-v2.8.2.tar.gz https://github.com/PCSX2/pcsx2/archive/refs/tags/v2.8.2.tar.gz
+          for name in "${!archives[@]}"; do
+            echo "${archives[$name]}  source/$name" | sha256sum -c -
+          done
+          tag="$APP-${DIGEST#sha256:}"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" source/* --clobber
+          else
+            gh release create "$tag" source/* \
+              --title "$APP $DIGEST" \
+              --notes "Source for the GPL components in the $APP image $DIGEST, as ADR 0045 requires: Dolphin 2609a and PCSX2 2.8.2. Package sources are linked from the image's THIRD-PARTY.md."
+          fi
       - name: Keep the digest and size for the index job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
