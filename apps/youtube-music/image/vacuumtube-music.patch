@@ -6,13 +6,16 @@
 # its modules on that host. This makes the start URL a --url option (default
 # unchanged) and, on the Music host, loads only the modules that do not
 # depend on YouTube TV's page: controller input and its volume keys, a clean
-# exit and reload, and F11. Everything else is upstream as released.
+# exit and reload, and F11. On the Music host it also answers Google's EU
+# cookie consent with "Reject all" (SOCS=CAI) before the first load, since
+# consent.youtube.com is a desktop page a controller cannot use. Everything
+# else is upstream as released.
 #
 # Applied at image build time, after the release's app.asar is unpacked into
 # resources/app. Not offered upstream: it exists only for this second app.
 --- a/src/index.js
 +++ b/src/index.js
-@@ -17,7 +17,8 @@
+@@ -17,7 +17,8 @@ const commandLineOptions = {
      width: { type: 'string' },
      height: { type: 'string' },
      portable: { type: 'string', short: 'p', optionalValue: true }, //the path is optional
@@ -22,7 +25,7 @@
  }
  
  const argv = parseCommandLine(process.argv.slice(process.defaultApp ? 2 : 1))
-@@ -42,7 +43,7 @@
+@@ -42,7 +43,7 @@ const userstyles = require('./userstyles.js')
  const ua = require('./ua.js')
  
  //code
@@ -31,6 +34,28 @@
  const runningOnSteam = process.env.SteamOS === '1' && process.env.SteamGamepadUI === '1'
  
  let win;
+@@ -420,6 +421,21 @@ async function createWindow() {
+     await win.loadURL('about:blank') //the metadata override can only be applied once there's a page
+     await ua.applyToWebContents(win.webContents)
+ 
++    //music.youtube.com sends EU visitors to consent.youtube.com, a desktop
++    //page a controller cannot use (youtube.com/tv never does). SOCS=CAI is
++    //Google's own "Reject all" answer, the cookie yt-dlp sets for the same
++    //reason, so the Music page opens with non-essential cookies refused.
++    if (new URL(youtubeUrl).host === 'music.youtube.com') {
++        await win.webContents.session.cookies.set({
++            url: 'https://www.youtube.com',
++            domain: '.youtube.com',
++            name: 'SOCS',
++            value: 'CAI',
++            secure: true,
++            expirationDate: Math.floor(Date.now() / 1000) + 400 * 24 * 3600
++        })
++    }
++
+     console.log(`Loading ${youtubeUrl}`)
+     win.loadURL(youtubeUrl, { userAgent: ua.userAgent })
+ 
 --- a/src/preload/index.js
 +++ b/src/preload/index.js
 @@ -1,24 +1,43 @@
