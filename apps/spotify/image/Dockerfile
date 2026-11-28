@@ -1,32 +1,59 @@
 # syntax=docker/dockerfile:1
-# Couchdogs Spotify image (couchdogs-spotify:local): Spotify from Flathub
-# (com.spotify.Client, a community package of Spotify's own Linux client).
-# Same method as apps/plex: system flatpak, unprivileged bwrap, app and
-# runtime pinned to a Flathub commit.
+# Couchdogs Spotify image (couchdogs-spotify:local): Spotify's own Linux
+# client, unpacked from the snap that Flathub's com.spotify.Client manifest
+# pins (github.com/flathub/com.spotify.Client at a3afae1), the same way that
+# manifest's apply_extra does. There is no Flatpak here: com.spotify.Client is
+# an extra-data app, so flatpak downloads the snap at install time and runs
+# apply_extra inside bwrap, and Docker's build sandbox refuses the user
+# namespace bwrap needs. Fetching the pinned file and unpacking it in the
+# image gives the same client without a sandbox.
 FROM couchdogs-base:local
 
-# Fedora's version string really is "1.19.0^really1.18.4" (a rollback build).
-RUN dnf -y install "flatpak-1.19.0^really1.18.4-1.fc45" \
+# What the client loads from the system. libcef.so, bundled in the snap, links
+# GTK, NSS, the AT-SPI bridge and the ayatana tray libraries Flathub builds
+# from shared-modules; the rest are the packages those pull in by soname.
+# ffmpeg-free is the libavcodec/librvorbis the deb recommends for local files.
+# The build fails at the ldd check below if anything is still missing.
+RUN dnf -y install \
+        squashfs-tools gtk3 nss nspr atk at-spi2-atk at-spi2-core cups-libs \
+        dbus-libs alsa-lib libatomic libXcomposite libXdamage libXfixes \
+        libXrandr libxkbcommon libdbusmenu-gtk3 libayatana-appindicator-gtk3 \
+        xdg-utils ffmpeg-free \
     && dnf clean all
 
-# Commits read from https://dl.flathub.org/repo/refs/heads/ on 2026-11-28:
-# app/com.spotify.Client/x86_64/stable (manifest then: Spotify snap revision
-# 99) and runtime/org.freedesktop.Platform/x86_64/25.08. Flathub signs its
-# commits with GPG, so the commit pin is the content check. The client itself
-# is extra-data: flatpak downloads Spotify's snap at install time and checks
-# it against the sha256 in the manifest. Update both commits together.
-ARG SPOTIFY_COMMIT=c220ff3a3fea1408ad4d5133d692eacaa1ac2399ff0d3a20a56c5292cd991f8d
-ARG PLATFORM_COMMIT=d7954c51f78a8b34e20a4d01942bd7b4881982cb5563371b3cec9c9b4134ebef
+# The snap Flathub's manifest at a3afae1 pins: appdata says 1.2.95.453, snap
+# revision 99. Flathub signs the commit and checks the file by this sha256;
+# the same check runs here before anything is unpacked. Update both together
+# with the manifest.
+ARG SPOTIFY_SNAP_URL=https://api.snapcraft.io/api/v1/snaps/download/pOBIoZ2LrCB3rDohMxoYGnbN14EHOgD7_99.snap
+ARG SPOTIFY_SNAP_SHA256=49646e71a4fa7fa3e61dbd1fbf31be77a0ac757ab0894dd022e2a77d77f60181
 RUN <<'EOF2'
 #!/bin/bash
 set -euo pipefail
-flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --system -y --noninteractive flathub com.spotify.Client//stable
-flatpak update --system -y --noninteractive --commit="$SPOTIFY_COMMIT" com.spotify.Client//stable
-flatpak update --system -y --noninteractive --commit="$PLATFORM_COMMIT" org.freedesktop.Platform//25.08
-[[ $(flatpak info --system --show-commit com.spotify.Client//stable) == "$SPOTIFY_COMMIT" ]]
-[[ $(flatpak info --system --show-commit org.freedesktop.Platform//25.08) == "$PLATFORM_COMMIT" ]]
+work=$(mktemp -d)
+cd "$work"
+curl -fsSL --retry 5 -o spotify.snap "$SPOTIFY_SNAP_URL"
+echo "$SPOTIFY_SNAP_SHA256  spotify.snap" | sha256sum -c -
+# apply_extra's two paths, extracted to /opt/spotify instead of /app/extra.
+# The snap's apt keys and desktop file belong to its own updater, as in
+# apply_extra: the runner starts the app through start.sh.
+unsquashfs -quiet -no-progress spotify.snap usr/bin usr/share/spotify
+mkdir -p /opt/spotify
+mv squashfs-root/usr/* /opt/spotify/
+rm -rf squashfs-root
+rm -rf /opt/spotify/share/spotify/apt-keys /opt/spotify/share/spotify/spotify.desktop
+chmod -R a+rX /opt/spotify
+# Fail now, not at a household's first launch, if a library is missing.
+missing=$(ldd /opt/spotify/bin/spotify | grep 'not found' || true)
+[[ -z $missing ]] || { echo "missing libraries: $missing" >&2; exit 1; }
+cd /
+rm -rf "$work"
 EOF2
 
 COPY --chmod=755 start.sh /usr/local/bin/couchdogs-start
+
+# The third-party notice (ADR 0045). The client is under /opt/spotify, so the
+# tool runs again to list it; its licence text is the one the snap ships.
+COPY --chmod=644 third-party.yaml /usr/share/licenses/couchdogs/third-party.yaml
+RUN couchdogs-notice
 CMD ["/usr/local/bin/couchdogs-start"]

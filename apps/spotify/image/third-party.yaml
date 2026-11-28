@@ -1,0 +1,9 @@
+# ADR 0045: what this image adds beyond its Fedora packages. The client is
+# unpacked from the snap Flathub pins; its licence texts are the ones the snap
+# ships (Spotify's own terms plus the open-source components it bundles).
+- name: Spotify
+  version: 1.2.95.453.g0eeebbed
+  licence: proprietary (Spotify terms)
+  source: https://github.com/flathub/com.spotify.Client/tree/a3afae1
+  licence_file: /opt/spotify/share/spotify/Apps/native-licenses.html
+  path: /opt/spotify

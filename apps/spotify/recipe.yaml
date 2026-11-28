@@ -7,19 +7,14 @@ icon: spotify.svg
 image: couchdogs-spotify:local
 mem_limit: 2g
 devices: [gpu, sound]
-# The Spotify sign-in and offline cache (Flatpak keeps them under ~/.var/app).
-# Chromium (CEF) locks its profile folder: one copy.
+# The Spotify sign-in, settings and offline cache live under ~/.config and
+# ~/.cache. Chromium (CEF) locks its profile folder: one copy.
 copies: one
-# Flatpak sandboxes the app with bwrap, unprivileged: the same three as Plex
-# (apps/plex/recipe.yaml says why each one).
-security:
-  security_opt: [seccomp=unconfined, apparmor=unconfined, systempaths=unconfined]
-  why: "Spotify runs in Flatpak's bwrap sandbox, which needs user namespaces and its own /proc"
 store:
   # Music has no kind of its own yet; "watch" is the media row.
   about: "Spotify: music and podcasts, and a Spotify Connect speaker for your phone"
   kind: watch
-  size: 2g  # estimate: the 25.08 runtime plus the 150 MB client
+  size: 2g  # estimate: the unpacked client (370 MB) plus the libraries it loads
   build: spotify
   # Spotify's licence does not allow publishing the client: built on the host
   # (ADR 0030), like Plex and Steam.
