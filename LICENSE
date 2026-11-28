@@ -19,13 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-The MIT licence above covers this repository's own files. Third-party parts
-keep their own licences and say where they came from in README.md's credits
-and in each file's header: the Wildlife base image and the app install methods
-(Games on Whales, MIT), the app icons (each app's own), and the apps
-themselves (ES-DE, Dolphin, PCSX2, Cemu, RetroArch, Gamescope, VacuumTube,
-Jellyfin Desktop: free software; Plex HTPC and Steam: proprietary, never
-redistributed from here).
