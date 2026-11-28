@@ -195,6 +195,42 @@ def test_plan_lists_a_new_app_and_never_a_host_built_one(root):
     assert matrix["include"][0]["image"] == f"{REGISTRY}/couchdogs-app-{min(PULL_APPS)}"
 
 
+def test_plan_includes_a_changed_host_app_only_when_asked(root):
+    # A pull request builds a changed Plex/Spotify/Steam image to prove it
+    # builds, with the docker driver the host uses; a merge to main leaves
+    # those apps to the host, as before.
+    first = publish(root)
+    (root / "apps/spotify/image/start.sh").write_text("#!/bin/bash\nexit 0\n")
+    assert "spotify" not in [entry["app"] for entry in index_mod.plan(root, REGISTRY, first)["include"]]
+    matrix = index_mod.plan(root, REGISTRY, first, include_host=True)
+    assert [entry["app"] for entry in matrix["include"]] == ["spotify"]
+    assert matrix["include"][0]["image"] == f"{REGISTRY}/couchdogs-app-spotify"
+
+
+def test_plan_skips_an_unchanged_host_app_when_including_host(root):
+    # The previous index already records the host app's source, so a pull
+    # request that does not touch it builds nothing.
+    assert index_mod.plan(root, REGISTRY, publish(root), include_host=True) == {"include": []}
+
+
+def test_plan_includes_every_new_host_app_when_including_host(root):
+    matrix = index_mod.plan(root, REGISTRY, None, include_host=True)
+    assert [entry["app"] for entry in matrix["include"]] == sorted(PULL_APPS + HOST_APPS)
+
+
+def test_plan_rebuilds_a_host_app_whose_previous_entry_was_pullable(root):
+    # The same id used to be published; a change to redistribute: false must
+    # not read as "unchanged" because the old entry was a different kind.
+    previous = publish(root)
+    for entry in previous["apps"]:
+        if entry["id"] == "spotify":
+            entry["redistribute"] = True
+            entry["image"] = f"{REGISTRY}/couchdogs-app-spotify@{DIGEST}"
+            entry["size"] = 1
+    matrix = index_mod.plan(root, REGISTRY, previous, include_host=True)
+    assert [entry["app"] for entry in matrix["include"]] == ["spotify"]
+
+
 def test_a_previous_index_of_another_version_is_refused(root, tmp_path):
     path = tmp_path / "previous.json"
     path.write_text(json.dumps({"version": 2, "apps": []}))

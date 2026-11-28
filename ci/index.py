@@ -153,20 +153,35 @@ def build_index(root: Path, serial: int, base_ref: str, registry: str,
     return {"version": VERSION, "serial": serial, "base_ref": base_ref, "apps": apps}
 
 
-def plan(root: Path, registry: str, previous: dict | None) -> dict:
+def host_unchanged(previous_entry: dict | None, digest: str) -> bool:
+    """Whether a previous index already has this host app at this source.
+
+    A redistribute: false app has no image to compare: its source hash is the
+    whole record the index keeps of it. A previous entry that is not a host
+    app cannot stand in for one, so a change of kind rebuilds it.
+    """
+    return bool(previous_entry) and previous_entry.get("redistribute") is False \
+        and previous_entry.get("source") == digest
+
+
+def plan(root: Path, registry: str, previous: dict | None, include_host: bool = False) -> dict:
     """The apps this run builds: changed source, and pullable at all.
 
-    A redistribute: false app is never built here: its build folder travels in
-    the artifact and the host builds it.
+    A redistribute: false app is left out on a merge to main: its build folder
+    travels in the artifact and the host builds it. A pull request or manual
+    run passes include_host, so every changed host app is built too, with the
+    docker driver the host uses, to prove it builds before merge (never pushed:
+    its licence keeps the image off the registry).
     """
     old = {entry["id"]: entry for entry in (previous or {}).get("apps", [])}
     include = []
     for app in source.app_ids(root):
         recipe = recipe_of(root, app)
-        if not redistributes(recipe):
-            continue
         digest = source.source_hash(root, app)
-        if reused(old.get(app), app, digest, registry) is None:
+        if redistributes(recipe):
+            if reused(old.get(app), app, digest, registry) is None:
+                include.append({"app": app, "source": digest, "image": app_image(registry, app)})
+        elif include_host and not host_unchanged(old.get(app), digest):
             include.append({"app": app, "source": digest, "image": app_image(registry, app)})
     return {"include": include}
 
@@ -273,6 +288,9 @@ def main(argv: list[str]) -> int:
     plan_parser.add_argument("--previous", type=Path, default=None)
     plan_parser.add_argument("--registry", default=DEFAULT_REGISTRY)
     plan_parser.add_argument("--out", type=Path, required=True)
+    plan_parser.add_argument(
+        "--include-host", action="store_true",
+        help="also build changed redistribute: false apps (pull requests and manual runs)")
 
     index_parser = commands.add_parser("index", help="write index.json and the artifact's tarballs")
     index_parser.add_argument("--root", type=Path, default=ROOT)
@@ -296,7 +314,7 @@ def main(argv: list[str]) -> int:
     try:
         previous = load_previous(args.previous)
         if args.command == "plan":
-            matrix = plan(root, args.registry, previous)
+            matrix = plan(root, args.registry, previous, include_host=args.include_host)
             args.out.write_text(json.dumps(matrix, indent=2) + "\n")
             print(f"plan: {len(matrix['include'])} app(s) to build"
                   + (": " + ", ".join(entry["app"] for entry in matrix["include"]) if matrix["include"] else ""))
