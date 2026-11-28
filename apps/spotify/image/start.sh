@@ -20,4 +20,9 @@ fi
 # on the first start (the Flathub wrapper creates it for the same reason).
 mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/spotify"
 
-exec /opt/spotify/bin/spotify "$@"
+# A private session bus, as apps/steam does. Without one the client waits on
+# D-Bus calls before its first paint and never maps its window: on a virtual
+# display it stayed unmapped for 60 s with DBUS_SESSION_BUS_ADDRESS=disabled:,
+# and was on screen in 5 s under dbus-run-session (2026-11-28). On the TV
+# that looked like a frozen screen.
+exec dbus-run-session -- /opt/spotify/bin/spotify "$@"
