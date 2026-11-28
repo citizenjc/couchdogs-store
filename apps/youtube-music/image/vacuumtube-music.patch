@@ -8,8 +8,11 @@
 # depend on YouTube TV's page: controller input and its volume keys, a clean
 # exit and reload, and F11. On the Music host it also answers Google's EU
 # cookie consent with "Reject all" (SOCS=CAI) before the first load, since
-# consent.youtube.com is a desktop page a controller cannot use. Everything
-# else is upstream as released.
+# consent.youtube.com is a desktop page a controller cannot use. And on the
+# Music host it presents as a smart TV on Electron's own Chromium (user agent
+# and client hints in src/ua.js): music.youtube.com/tv only serves its TV
+# layout to that, and answers VacuumTube's Cobalt identity with "browser
+# outdated". Everything else is upstream as released.
 #
 # Applied at image build time, after the release's app.asar is unpacked into
 # resources/app. Not offered upstream: it exists only for this second app.
@@ -103,3 +106,52 @@
          modules.push(require(modulePath))
      }
  
+--- a/src/ua.js
++++ b/src/ua.js
+@@ -60,11 +60,22 @@ function isGoogleHost(host) {
+ //identification
+ const platform = getPlatform()
+ 
+-const userAgent = `Mozilla/5.0 (${platform.os}) Cobalt/${cobaltVersion} (unlike Gecko) v8/${v8Version}-jit gles Starboard/${starboardVersion}, ${brand}_DESKTOP_${getChipset()}_${modelYear}/${package.version} (${brand}, ${platform.model}) ${appId}/${package.version}`
++//music.youtube.com/tv only serves its TV layout to a smart TV running a
++//current Chromium: the Cobalt identity below and older Tizen agents (no
++//Chrome/ token) get a "browser outdated" page there. So when started on the
++//Music host, present as a smart TV on this Electron's own Chromium version
++//and report Chromium client hints to match (measured 2026-11-29).
++const onMusic = process.argv.some(arg => arg.includes('music.youtube.com'))
++const chromeVersion = process.versions.chrome
++const chromeMajorVersion = chromeVersion.split('.')[0]
++
++const cobaltUserAgent = `Mozilla/5.0 (${platform.os}) Cobalt/${cobaltVersion} (unlike Gecko) v8/${v8Version}-jit gles Starboard/${starboardVersion}, ${brand}_DESKTOP_${getChipset()}_${modelYear}/${package.version} (${brand}, ${platform.model}) ${appId}/${package.version}`
++const musicUserAgent = `Mozilla/5.0 (Linux; SMART-TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeVersion} Safari/537.36`
++const userAgent = onMusic ? musicUserAgent : cobaltUserAgent
+ const genericUserAgent = `VacuumTube/${package.version}` //for anything that isn't youtube/google (sponsorblock, dearrow, return youtube dislike, etc)
+ 
+ //what cobalt reports as its client hints (GetCobaltUserAgentMetadata), in the format of cdp Emulation.setUserAgentOverride
+-const userAgentMetadata = {
++const cobaltUserAgentMetadata = {
+     brands: [ { brand, version: cobaltMajorVersion } ],
+     fullVersionList: [ { brand, version: cobaltVersion.split('-')[0].split('.').slice(0, 3).join('.') } ],
+     fullVersion: cobaltVersion.split('-')[0].split('.').slice(0, 3).join('.'),
+@@ -77,6 +88,21 @@ const userAgentMetadata = {
+     wow64: false
+ }
+ 
++const musicUserAgentMetadata = {
++    brands: [ { brand: 'Chromium', version: chromeMajorVersion }, { brand: 'Not_A Brand', version: '24' } ],
++    fullVersionList: [ { brand: 'Chromium', version: chromeVersion }, { brand: 'Not_A Brand', version: '24.0.0.0' } ],
++    fullVersion: chromeVersion,
++    platform: 'Linux',
++    platformVersion: '',
++    architecture: cobaltUserAgentMetadata.architecture,
++    model: '',
++    mobile: false,
++    bitness: cobaltUserAgentMetadata.bitness,
++    wow64: false
++}
++
++const userAgentMetadata = onMusic ? musicUserAgentMetadata : cobaltUserAgentMetadata
++
+ const clientHintHeaders = {
+     'sec-ch-ua': brandList(userAgentMetadata.brands),
+     'sec-ch-ua-mobile': userAgentMetadata.mobile ? '?1' : '?0',
