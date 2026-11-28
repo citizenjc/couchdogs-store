@@ -3,6 +3,11 @@
 // The release's own binary runs this as Node (ELECTRON_RUN_AS_NODE=1), so the
 // image needs no extra runtime. The asar layout is a header size pickle, the
 // header pickle (a JSON file tree with offsets), then the file contents.
+//
+// Electron's Node patches fs to read .asar archives, and would try to look up
+// the app.asar path inside itself (EISDIR). noAsar reads it as a normal file.
+process.noAsar = true
+
 const fs = require('fs')
 const path = require('path')
 
