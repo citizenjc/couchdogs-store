@@ -218,6 +218,18 @@ def test_plan_includes_every_new_host_app_when_including_host(root):
     assert [entry["app"] for entry in matrix["include"]] == sorted(PULL_APPS + HOST_APPS)
 
 
+def test_plan_all_host_rebuilds_every_host_app_even_when_unchanged(root):
+    # The weekly run exists because a pinned upstream download can disappear
+    # without this repo changing: the previous index saying "unchanged" must
+    # not keep the build from running.
+    previous = publish(root)
+    assert index_mod.plan(root, REGISTRY, previous, include_host=True) == {"include": []}
+    matrix = index_mod.plan(root, REGISTRY, previous, all_host=True)
+    assert [entry["app"] for entry in matrix["include"]] == sorted(HOST_APPS)
+    assert all(entry["image"].startswith(f"{REGISTRY}/couchdogs-app-")
+               for entry in matrix["include"])
+
+
 def test_plan_rebuilds_a_host_app_whose_previous_entry_was_pullable(root):
     # The same id used to be published; a change to redistribute: false must
     # not read as "unchanged" because the old entry was a different kind.

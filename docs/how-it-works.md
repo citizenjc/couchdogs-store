@@ -69,11 +69,18 @@ and the app's image folder (`ci/source.py`, on Couchdogs' own
 
 - The `plan` job compares each app's hash with the last index's. An unchanged
   app is not rebuilt: the new index repeats its image digest and size.
-- A pull request or manual run also plans every changed `redistribute: false`
-  app (`--include-host`), so the `build` job proves it builds with the docker
+- A pull request also plans every changed `redistribute: false` app
+  (`--include-host`), so the `build` job proves it builds with the docker
   driver the host uses. Those builds are discarded: no push, no artifact, no
   index entry. A merge to `main` leaves them to the host, as the published
   index always has.
+- A weekly run (Mondays 06:00 UTC), or a manual dispatch, plans every
+  host-only app with `--all-host`, changed or not: Plex, Spotify and Steam
+  download pinned files from upstream at install time, and one of those files
+  can disappear while this repo stands still. Only a fresh build notices, and
+  the run fails red if one does, which is the only alert the store needs. Like
+  a pull request, it cannot push, sign or publish: `build_push` and `index`
+  run only on a merge to `main`.
 - The hash covers `vendor/base` too, so a base change rebuilds every app (and
   rebuilds the changed host apps on a pull request).
 - The runner offers an update when an app's hash differs from the label on the

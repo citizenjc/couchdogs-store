@@ -7,11 +7,14 @@
 # build folders, pushed as one signed OCI artifact).
 #
 # A pull request runs check, plan and `build`, which builds every changed app
-# (host-only ones too, then throws them away) and pushes nothing. Only a merge
-# to main reaches `build_push` and `index`: those two declare the
-# `store-signing` environment, so the cosign key is only readable by a job
-# that ran on main (see README), and they are the only jobs with
-# packages: write.
+# (host-only ones too, then throws them away) and pushes nothing. A weekly
+# scheduled run (or a manual dispatch) does the same for every host-only app,
+# changed or not: their installers fetch pinned upstream files, and an upstream
+# deletion breaks new installs without anything in this repo changing. Neither
+# run can reach `build_push` or `index`. Only a merge to main reaches those:
+# both declare the `store-signing` environment, so the cosign key is only
+# readable by a job that ran on main (see README), and they are the only jobs
+# with packages: write.
 #
 # Signing order is deliberate: an image is pushed, then signed; the index is
 # pushed under a run tag, that digest is signed, and only then does `latest`
@@ -26,6 +29,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # Monday 06:00 UTC: rebuild every host-only app from its current pins. The
+  # run fails red if an upstream download is gone, which is the only alert
+  # needed; GitHub mails the owner on a failed scheduled run.
+  schedule:
+    - cron: '0 6 * * 1'
 
 permissions:
   contents: read
@@ -116,11 +124,17 @@ jobs:
         id: matrix
         run: |
           set -euo pipefail
-          # A pull request (or a manual run) also builds every changed
-          # redistribute: false app, to prove it builds before merge. A merge
-          # to main leaves those apps to the host, as before.
+          # A pull request also builds every changed redistribute: false app,
+          # to prove it builds before merge. The weekly run, and a manual
+          # dispatch, build all of them, changed or not, because their pinned
+          # downloads can vanish without this repo moving. A merge to main
+          # leaves those apps to the host, as before.
           args=(--root . --previous previous/index.json --registry "$REGISTRY" --out plan.json)
-          [[ "$GITHUB_EVENT_NAME" == push ]] || args+=(--include-host)
+          case "$GITHUB_EVENT_NAME" in
+            push) ;;
+            schedule|workflow_dispatch) args+=(--all-host) ;;
+            *) args+=(--include-host) ;;
+          esac
           .venv/bin/python ci/index.py plan "${args[@]}"
           {
             echo "matrix<<EOF"
@@ -129,11 +143,11 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "count=$(.venv/bin/python -c 'import json; print(len(json.load(open("plan.json"))["include"]))')" >> "$GITHUB_OUTPUT"
 
-  # Pull requests and manual runs: build every changed app to prove it
-  # compiles, with read-only permissions and no access to the signing key.
-  # This includes redistribute: false apps: their image is built and thrown
-  # away, never pushed, so a host-only failure (an extra-data Flatpak, a
-  # missing library) fails the pull request instead of the household.
+  # Pull requests, manual runs and the weekly run: build every planned app to
+  # prove it compiles, with read-only permissions and no access to the signing
+  # key. This includes redistribute: false apps: their image is built and
+  # thrown away, never pushed, so a host-only failure (an extra-data Flatpak, a
+  # missing library) fails the run instead of the household.
   build:
     needs: plan
     if: github.event_name != 'push' && needs.plan.outputs.count != '0'
