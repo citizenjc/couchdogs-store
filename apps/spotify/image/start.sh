@@ -25,4 +25,10 @@ mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/spotify"
 # display it stayed unmapped for 60 s with DBUS_SESSION_BUS_ADDRESS=disabled:,
 # and was on screen in 5 s under dbus-run-session (2026-11-28). On the TV
 # that looked like a frozen screen.
-exec dbus-run-session -- /opt/spotify/bin/spotify "$@"
+# Chromium does not scale itself to a TV: on a 4K screen the desktop layout
+# came out a quarter of the size and unreadable from the couch. Scale to the
+# screen as if it were 1080p (1 on a 1080p TV, 2 on 4K), read from X.
+height=$(xwininfo -root | awk '/Height:/ {print $2}')
+scale=$(awk -v h="${height:-1080}" 'BEGIN { s = h / 1080; if (s < 1) s = 1; printf "%.2f", s }')
+
+exec dbus-run-session -- /opt/spotify/bin/spotify --force-device-scale-factor="$scale" "$@"
