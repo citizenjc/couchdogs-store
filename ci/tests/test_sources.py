@@ -1,14 +1,15 @@
-"""apps/<id>/image must hash exactly as Couchdogs' stack/images/<id> did.
+"""apps/<id>/image must hash exactly as app_sources.json records.
 
 An installed image carries couchdogs.source=<hash of the base and the app's
 image folder>, and the runner offers an update when the index's source differs
-from it. The five apps came from Couchdogs, so their folders must keep the
-same file names and bytes: one changed byte here would publish an image that
-every host with the app would be told to reinstall, for files it already runs.
+from it. The recorded apps' folders must keep the same file names and bytes:
+one changed byte here would publish an image that every host with the app
+would be told to reinstall, for files it already runs.
 
-The expected numbers in app_sources.json are catalogue.source_hash over
-Couchdogs' stack/images at the move commit, computed with this repo's own
-vendor/catalogue.py (the checker and the labelled build share one scheme).
+The expected numbers in app_sources.json are each app's recorded source,
+computed with this repo's own vendor/catalogue.py (the checker and the labelled
+build share one scheme). They started from Couchdogs' stack/images at the move
+commit and change only with a deliberate edit to an image folder or vendor/base.
 """
 import json
 from pathlib import Path
@@ -28,7 +29,7 @@ def test_recorded_base_is_the_vendored_one():
 
 
 @pytest.mark.parametrize("app", sorted(RECORDED["sources"]))
-def test_app_image_hashes_like_couchdogs(app):
+def test_app_image_matches_the_recorded_source(app):
     assert source.source_hash(REPO, app) == RECORDED["sources"][app]
 
 
