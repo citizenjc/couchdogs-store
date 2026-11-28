@@ -30,4 +30,9 @@ flatpak update --system -y --noninteractive --commit="$KDE_COMMIT" org.kde.Platf
 EOF2
 
 COPY --chmod=755 start.sh /usr/local/bin/couchdogs-start
+
+# The third-party notice (ADR 0045). The base wrote one before the Flatpak was
+# installed, so run the tool again as the last build step to list Jellyfin
+# Desktop and its runtime, commits and manifests included.
+RUN couchdogs-notice
 CMD ["/usr/local/bin/couchdogs-start"]

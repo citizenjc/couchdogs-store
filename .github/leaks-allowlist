@@ -1,0 +1,6 @@
+# grep -E patterns for lines the leaks job should not fail on. Keep each entry
+# short and explained: it is a reason a hit is expected, not a hiding place.
+#
+# The images run as the fixed `retro` user, so Steam's recipe legitimately
+# names its home for the games library. No owner path is ever allowed.
+/home/retro/

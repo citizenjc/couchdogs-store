@@ -11,9 +11,9 @@ to publish on every merge:
 - the tarballs are written by hand-sorted members with mtime 0 and uid/gid 0,
   so the same tree gives the same bytes and a reviewer can diff a rebuild.
 
-Apps with redistribute: false (Plex, Steam) get a build folder in the artifact
-instead of an image: the runner builds them on the host, where their licence
-allows it (ADR 0030).
+Apps with redistribute: false (Plex, Spotify and Steam) get a build folder in
+the artifact instead of an image: the runner builds them on the host, where
+their licence allows it (ADR 0030).
 """
 import argparse
 import gzip

@@ -37,12 +37,12 @@ leave a household's own machine, and the index carries the build folder
 app on the host from that folder, on the host's own base image, and compares
 its `couchdogs.source` label the same way it compares a pulled image's.
 
-CI still builds a changed host app on every pull request (and manual run), with
-the same docker builder the host uses, then discards it: it is never pushed,
-uploaded, or written into the index. That is what makes a host-only failure
-like an extra-data Flatpak fail the pull request instead of a household's
-install. A merge to `main` does not build these apps; the host builds them at
-install time, as before.
+CI still builds a changed host app on every pull request, and every host app on
+the weekly and manual runs, with the same docker builder the host uses, then
+discards it: it is never pushed, uploaded, or written into the index. That is
+what makes a host-only failure like an extra-data Flatpak fail the run instead
+of a household's install. A merge to `main` does not build these apps; the host
+builds them at install time, as before.
 
 ## The published artifact
 
@@ -88,13 +88,14 @@ and the app's image folder (`ci/source.py`, on Couchdogs' own
   index's hash.
 
 Jobs: `check` (vendor, lint, tests, shellcheck) -> `plan` (the apps to build)
--> `build` on a pull request (each changed app, including host-only ones,
-pushed nowhere) or `build_push` on a merge to `main` (the same build for
-publishable apps, pushed and signed) -> `index` (`index.json`, `icons.tar.gz`,
-the `redistribute: false` build folders; pushed as one signed OCI artifact).
+-> `build` on a pull request, the weekly run or a manual dispatch (each planned
+app, including host-only ones, pushed nowhere) or `build_push` on a merge to
+`main` (the same build for publishable apps, pushed and signed) -> `index`
+(`index.json`, `icons.tar.gz`, the `redistribute: false` build folders; pushed
+as one signed OCI artifact).
 
 The `index` job runs on every merge to `main`, whether or not anything was
-built: a recipe, an icon or a Plex/Steam build folder changes with nothing to
+built: a recipe, an icon or a host app's build folder changes with nothing to
 build, and a household only sees such a change through a new index. When the
 new artifact is byte-identical to the published one apart from its serial (a
 README-only merge), it publishes nothing instead of making every host fetch
