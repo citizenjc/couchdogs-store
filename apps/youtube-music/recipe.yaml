@@ -19,7 +19,7 @@ copies: one
 pads: one
 store:
   # Music has no kind of its own yet; "watch" is the media row.
-  about: "YouTube Music's desktop site, with pad navigation for the couch"
+  about: "YouTube Music's desktop site, with pad and remote navigation for the couch"
   kind: watch
   size: 2g
   build: youtube-music
