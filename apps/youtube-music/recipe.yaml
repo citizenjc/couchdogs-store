@@ -1,6 +1,7 @@
-# YouTube Music's TV layout through VacuumTube, on Couchdogs' base image
-# (image/ in this folder). Same pinned release as the YouTube app; the image
-# patches in a start URL and opens music.youtube.com/tv.
+# YouTube Music's desktop site through VacuumTube, with Couchdogs' pad layer
+# on top (image/ in this folder). Same pinned release as the YouTube app; the
+# image patches in a start URL, the desktop identity, the consent cookie and
+# spatial focus for a controller.
 id: youtube-music
 title: YouTube Music
 # Couchdogs' own icon (a TV with a music note), not YouTube's or YouTube
@@ -18,7 +19,7 @@ copies: one
 pads: one
 store:
   # Music has no kind of its own yet; "watch" is the media row.
-  about: "YouTube Music's TV layout, with controller support"
+  about: "YouTube Music's desktop site, with pad navigation for the couch"
   kind: watch
   size: 2g
   build: youtube-music

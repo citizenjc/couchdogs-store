@@ -1,24 +1,25 @@
 # VacuumTube 2.1.0, github.com/shy1132/VacuumTube, commit
 # c41837214a509e81d3e65c60ee02a63976e7a39d (tag v2.1.0).
 #
-# Why: Couchdogs' YouTube Music app reuses this MIT release, but src/index.js
-# hardcodes https://www.youtube.com/tv, and src/preload/index.js only loads
-# its modules on that host. This makes the start URL a --url option (default
-# unchanged) and, on the Music host, loads only the modules that do not
-# depend on YouTube TV's page: controller input and its volume keys, a clean
-# exit and reload, and F11. On the Music host it also answers Google's EU
-# cookie consent with "Reject all" (SOCS=CAI) before the first load, since
-# consent.youtube.com is a desktop page a controller cannot use. And on the
-# Music host it presents as a smart TV on Electron's own Chromium (user agent
-# and client hints in src/ua.js): music.youtube.com/tv only serves its TV
-# layout to that, and answers VacuumTube's Cobalt identity with "browser
-# outdated". Everything else is upstream as released.
+# Why: Couchdogs' YouTube Music app reuses this MIT release for the real
+# desktop music.youtube.com, but src/index.js hardcodes https://www.youtube.com/tv
+# and src/preload/index.js only loads its modules on that host. This makes the
+# start URL a --url option (default unchanged), sets the Music host's desktop
+# identity (a current Chrome UA and matching client hints, not VacuumTube's
+# Cobalt TV identity), and loads only the preload modules that apply there.
+# On the Music host it also answers Google's EU cookie consent with "Reject
+# all" (SOCS=CAI) before the first load, since consent.youtube.com is a desktop
+# page a controller cannot use, and it adds music-pad.js: a Couchdogs pad layer
+# with spatial focus over the page's actionable elements and the media keys
+# (see that file). Full screen is forced by start.sh, and the patch zooms the
+# page by the screen height / 1080 so the desktop layout reads on a 4K TV.
+# Everything else is upstream as released.
 #
 # Applied at image build time, after the release's app.asar is unpacked into
 # resources/app. Not offered upstream: it exists only for this second app.
 --- a/src/index.js
 +++ b/src/index.js
-@@ -17,7 +17,8 @@ const commandLineOptions = {
+@@ -17,7 +17,8 @@
      width: { type: 'string' },
      height: { type: 'string' },
      portable: { type: 'string', short: 'p', optionalValue: true }, //the path is optional
@@ -28,16 +29,43 @@
  }
  
  const argv = parseCommandLine(process.argv.slice(process.defaultApp ? 2 : 1))
-@@ -42,7 +43,7 @@ const userstyles = require('./userstyles.js')
+@@ -42,7 +43,8 @@
  const ua = require('./ua.js')
  
  //code
 -const youtubeUrl = 'https://www.youtube.com/tv'
 +const youtubeUrl = argv['url'] || 'https://www.youtube.com/tv'
++const musicHost = new URL(youtubeUrl).host === 'music.youtube.com'
  const runningOnSteam = process.env.SteamOS === '1' && process.env.SteamGamepadUI === '1'
  
  let win;
-@@ -420,6 +421,21 @@ async function createWindow() {
+@@ -319,6 +321,25 @@
+             createWindow()
+         }
+     })
++
++    if (musicHost) {
++        electron.screen.on('display-metrics-changed', () => {
++            if (win) applyTvZoom()
++        })
++    }
++}
++
++//music.youtube.com is the desktop layout: on a 4K TV it comes out a quarter of
++//the size, unreadable from the couch. Zoom by the screen height / 1080 so the
++//page reads as it would at 1080p (1 on a 1080p TV, 2 on 4K), the same idea as
++//apps/spotify's start.sh. Window decorations stay off and --fullscreen is
++//forced by start.sh.
++function applyTvZoom() {
++    if (!win || !musicHost) return;
++
++    const height = electron.screen.getPrimaryDisplay().size.height || 1080;
++    const factor = Math.max(1, Math.round((height / 1080) * 100) / 100);
++    win.webContents.setZoomFactor(factor)
+ }
+ 
+ async function createWindow() {
+@@ -420,11 +441,30 @@
      await win.loadURL('about:blank') //the metadata override can only be applied once there's a page
      await ua.applyToWebContents(win.webContents)
  
@@ -57,11 +85,20 @@
 +    }
 +
      console.log(`Loading ${youtubeUrl}`)
++    win.webContents.on('dom-ready', applyTvZoom)
++    win.webContents.on('did-finish-load', applyTvZoom)
++    win.on('resize', applyTvZoom)
      win.loadURL(youtubeUrl, { userAgent: ua.userAgent })
  
+     //remember fullscreen preference
+     win.on('enter-full-screen', () => {
++        applyTvZoom()
+         if (forcedFullscreen) return;
+ 
+         configManager.update({ fullscreen: true })
 --- a/src/preload/index.js
 +++ b/src/preload/index.js
-@@ -1,24 +1,43 @@
+@@ -1,24 +1,45 @@
 -if (location.host === 'www.youtube.com' && location.pathname === '/tv') {
 +const onYouTubeTv = location.host === 'www.youtube.com' && location.pathname === '/tv'
 +const onMusic = location.host === 'music.youtube.com'
@@ -73,12 +110,14 @@
      const fs = require('fs')
      const path = require('path')
  
-+    //music.youtube.com/tv is a leanback page too, but most of these modules
-+    //read youtube.com/tv's DOM and data shapes. Only load the ones that do
-+    //not depend on that page: controller input (and its volume keys), a clean
-+    //exit and reload, and F11. The page keeps its own CSP.
++    //music.youtube.com is the desktop site, not leanback, and most of these
++    //modules read youtube.com/tv's DOM and data shapes. Only load the ones
++    //that do not depend on that page: music-pad (Couchdogs' spatial focus and
++    //pad keys; it replaces controller-support so a press is handled once),
++    //the volume keys, a clean exit and reload, and F11. The page keeps its own
++    //CSP.
 +    const musicModules = new Set([
-+        'controller-support',
++        'music-pad',
 +        'volume-control',
 +        'fix-exit',
 +        'fix-reloads',
@@ -106,24 +145,791 @@
          modules.push(require(modulePath))
      }
  
+--- /dev/null
++++ b/src/preload/modules/music-pad.js
+@@ -0,0 +1,764 @@
++// Couchdogs' couch layer for music.youtube.com (a VacuumTube preload module).
++//
++// YouTube Music's desktop page is built for a mouse and a keyboard; its
++// leanback page (youtube.com/tv) cannot drive it. Couchdogs keeps the real
++// desktop site (sign-in, library, playlists) and this module adds what a pad
++// needs: spatial focus over the page's actionable elements, a visible focus
++// ring, and the usual media keys. It reads the pad through the Gamepad API,
++// so Couchdogs' one shared virtual pad (ADR 0026) is the only input path; on
++// the Music host src/preload/index.js loads this module instead of
++// controller-support, so a press is handled once.
++//
++// Text still comes from the system: Couchdogs sends the device keyboard's
++// text through XTest (ADR 0028), and X focuses the search box. There is no
++// in-app keyboard and no hint bar (the owner rejected overlay bars).
++
++module.exports = () => {
++    const COLOUR = '#E8833A'
++    const BORDER = 4
++    const OFFSET = 3
++    const DEADZONE = 0.5
++    const RELEASE = 0.35
++    const REPEAT_DELAY = 360
++    const REPEAT_INTERVAL = 120
++
++    const NAV_BUTTONS = { 12: 'up', 13: 'down', 14: 'left', 15: 'right' }
++    const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9 }
++
++    // One focus stop per card, row, guide item, chip, search box and menu item.
++    // Their inner links and buttons stay clickable, but are not extra stops.
++    const UNITS = [
++        'ytmusic-guide-entry-renderer',
++        'ytmusic-two-row-item-renderer',
++        'ytmusic-responsive-list-item-renderer',
++        'ytmusic-chip-cloud-chip-renderer',
++        'ytmusic-play-button-renderer',
++        'ytmusic-menu-navigation-item-renderer',
++        'ytmusic-menu-service-item-renderer',
++        'ytmusic-toggle-menu-service-item-renderer',
++        'ytmusic-search-suggestion',
++        'ytmusic-search-box',
++        'tp-yt-paper-item'
++    ]
++
++    const INTERACTIVE = 'a[href], button, input:not([type="hidden"]), select, textarea, ' +
++        '[role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], ' +
++        '[role="switch"], [role="checkbox"], tp-yt-paper-tab, tp-yt-paper-item'
++
++    // A menu, dialog or the search suggestions. The guide drawer and the
++    // player bar are part of the page, not overlays.
++    const SCOPE_SELECTOR = 'ytmusic-menu-popup-renderer, tp-yt-paper-dialog, ' +
++        '#suggestion-list[role="listbox"], ytmusic-popup-container [role="menu"], ' +
++        'tp-yt-iron-dropdown [role="menu"]'
++
++    let focused = null
++    let candidates = []
++    let ring = null
++    let scope = null
++    let savedFocus = null
++    let dirty = true
++    let lastMutation = 0
++    let lastHref = location.href
++    let pendingDefault = 0
++    let autoFocus = false
++    let lastPad = null
++    let padButtons = []
++    let padDir = null
++    let nextRepeat = 0
++
++    function deepElements(root) {
++        const out = []
++        const visit = (node) => {
++            if (!node || !node.querySelectorAll) return
++            for (const el of node.querySelectorAll('*')) {
++                out.push(el)
++                if (el.shadowRoot) visit(el.shadowRoot)
++            }
++        }
++        visit(root)
++        return out
++    }
++
++    function deepMatches(root, selector) {
++        return deepElements(root).filter(el => el.matches && el.matches(selector))
++    }
++
++    function visible(el) {
++        if (!el || !el.isConnected) return false
++        const r = el.getBoundingClientRect()
++        if (r.width < 4 || r.height < 4) return false
++        if (el.closest && el.closest('[aria-hidden="true"]')) return false
++        const cs = getComputedStyle(el)
++        return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0'
++    }
++
++    function findScope() {
++        let found = null
++        for (const el of deepMatches(document, SCOPE_SELECTOR)) {
++            if (!visible(el)) continue
++            if (el.closest && el.closest('ytmusic-search-box') && el.id !== 'suggestion-list') continue
++            found = el
++        }
++        return found
++    }
++
++    function inScope(el, s = scope) {
++        if (!s) return true
++        if (s.contains && s.contains(el)) return true
++        return s.id === 'suggestion-list' && el.closest && el.closest('ytmusic-search-box')
++    }
++
++    function collect(root) {
++        const covered = new Set()
++        const list = []
++        const add = (el) => {
++            if (!el || covered.has(el) || list.includes(el) || !visible(el)) return
++            list.push(el)
++            for (const child of deepElements(el)) covered.add(child)
++        }
++
++        const all = deepElements(root)
++        for (const selector of UNITS) {
++            for (const el of all) {
++                if (el.matches && el.matches(selector)) add(el)
++            }
++        }
++        for (const el of all) {
++            if (el.matches && el.matches(INTERACTIVE) && !covered.has(el) && !carouselArrow(el)) add(el)
++        }
++        return list
++    }
++
++    // The shelf's mouse arrows are not pad stops: the next tile is already in
++    // the direction, and focusing it scrolls the shelf. The player bar's own
++    // Previous/Next stay.
++    function carouselArrow(el) {
++        if (!el.matches || !el.matches('button, [role="button"]')) return false
++        if (!/^(previous|next)$/i.test((el.getAttribute('aria-label') || '').trim())) return false
++        return !(el.closest && el.closest('ytmusic-player-bar'))
++    }
++
++    function byPosition(a, b) {
++        const ra = a.getBoundingClientRect()
++        const rb = b.getBoundingClientRect()
++        return ra.top - rb.top || ra.left - rb.left
++    }
++
++    function inViewport(el) {
++        const r = el.getBoundingClientRect()
++        return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth
++    }
++
++    function scopeCandidates(list, s = scope) {
++        if (!s) return list.slice()
++        return list.filter(el => inScope(el, s))
++    }
++
++    function focusFirst(list, s) {
++        const pool = scopeCandidates(list, s).sort(byPosition)
++        if (pool[0]) setFocus(pool[0], true)
++    }
++
++    function firstVisible(list, s) {
++        const pool = scopeCandidates(list, s)
++        const shown = pool.filter(inViewport).sort(byPosition)
++        if (shown[0]) setFocus(shown[0], false)
++        else if (pool.sort(byPosition)[0]) setFocus(pool[0], false)
++    }
++
++    function playPauseButton(list) {
++        return list.find(el => el.matches && el.matches(
++            'ytmusic-player-bar #play-pause-button button, ytmusic-player-bar button[aria-label="Play"], ytmusic-player-bar button[aria-label="Pause"]'
++        ) && visible(el))
++    }
++
++    function focusDefault(list) {
++        const content = list.filter(el => el.matches &&
++            el.matches('ytmusic-two-row-item-renderer, ytmusic-responsive-list-item-renderer'))
++        const shown = content.filter(inViewport).sort(byPosition)
++        if (shown[0] || content[0]) {
++            setFocus(shown[0] || content.sort(byPosition)[0], true)
++            return 'content'
++        }
++
++        const play = list.find(el => el.matches && el.matches('ytmusic-play-button-renderer') && visible(el))
++        if (play) {
++            setFocus(play, true)
++            return 'play'
++        }
++
++        const transport = playPauseButton(list)
++        if (transport) {
++            setFocus(transport, true)
++            return 'transport'
++        }
++
++        // A sign-in prompt or a tab on a page with no rows yet is still the
++        // page's own content; only fall back to the search box after that.
++        const mainContent = list.find(el => visible(el) &&
++            !(el.closest && el.closest('ytmusic-nav-bar, ytmusic-guide-renderer, ytmusic-player-bar')))
++        if (mainContent) {
++            setFocus(mainContent, true)
++            return 'content'
++        }
++
++        const search = document.querySelector('ytmusic-search-box')
++        if (search && list.includes(search)) {
++            setFocus(search, false)
++            return 'search'
++        }
++
++        const first = list.slice().sort(byPosition)[0]
++        if (first) {
++            setFocus(first, true)
++            return 'other'
++        }
++        return 'none'
++    }
++
++    function refresh() {
++        const href = location.href
++        const navigated = href !== lastHref
++        lastHref = href
++        const nextScope = findScope()
++        let list
++        if (nextScope) {
++            list = collect(nextScope)
++            if (nextScope.id === 'suggestion-list') {
++                const box = document.querySelector('ytmusic-search-box')
++                if (box && visible(box)) list.unshift(box)
++            }
++        } else {
++            list = collect(document)
++        }
++        candidates = list
++
++        if (navigated && !nextScope) {
++            scope = null
++            savedFocus = null
++            pendingDefault = performance.now() + 4000
++            autoFocus = true
++            focusDefault(list)
++            return
++        }
++
++        const changed = nextScope !== scope
++        scope = nextScope
++        if (changed) {
++            if (scope) {
++                const typing = scope.id === 'suggestion-list' && focused &&
++                    focused.closest && focused.closest('ytmusic-search-box')
++                if (!typing) {
++                    savedFocus = focused
++                    focusFirst(list, scope)
++                }
++            } else {
++                const back = savedFocus
++                savedFocus = null
++                if (back && back.isConnected && visible(back)) setFocus(back, true)
++                else focusDefault(list)
++            }
++            return
++        }
++
++        if (!focused || !focused.isConnected || !visible(focused) || !inScope(focused)) {
++            if (scope) focusFirst(list, scope)
++            else focusDefault(list)
++            return
++        }
++
++        // The page renders its content after the URL changes. If the first
++        // sensible element we found was only the search box, move to the real
++        // content when it arrives, unless the person has already taken over.
++        if (pendingDefault && performance.now() < pendingDefault && autoFocus) {
++            focusDefault(list)
++        } else if (pendingDefault && performance.now() >= pendingDefault) {
++            pendingDefault = 0
++        }
++    }
++
++    function ensureFresh() {
++        if (dirty || !focused || !focused.isConnected || !visible(focused)) {
++            refresh()
++            dirty = false
++        }
++    }
++
++    function makeRing() {
++        if (ring && ring.isConnected) return ring
++        ring = document.createElement('div')
++        ring.id = 'couchdogs-pad-focus'
++        ring.setAttribute('aria-hidden', 'true')
++        Object.assign(ring.style, {
++            position: 'fixed',
++            zIndex: '2147483647',
++            pointerEvents: 'none',
++            boxSizing: 'border-box',
++            border: `${BORDER}px solid ${COLOUR}`,
++            borderRadius: '10px',
++            boxShadow: '0 0 0 2px rgba(0, 0, 0, 0.55), 0 0 18px rgba(232, 131, 58, 0.55)',
++            display: 'none'
++        })
++        document.documentElement.appendChild(ring)
++        return ring
++    }
++
++    function drawRing() {
++        const el = makeRing()
++        if (!focused || !focused.isConnected || !visible(focused)) {
++            el.style.display = 'none'
++            return
++        }
++        const r = focused.getBoundingClientRect()
++        const edge = 2
++        const left = Math.max(edge, r.left - OFFSET)
++        const top = Math.max(edge, r.top - OFFSET)
++        const right = Math.min(innerWidth - edge, r.right + OFFSET)
++        const bottom = Math.min(innerHeight - edge, r.bottom + OFFSET)
++        if (right - left < 8 || bottom - top < 8) {
++            el.style.display = 'none'
++            return
++        }
++        el.style.left = `${left}px`
++        el.style.top = `${top}px`
++        el.style.width = `${right - left}px`
++        el.style.height = `${bottom - top}px`
++        el.style.display = 'block'
++    }
++
++    function scrollParents(el) {
++        const out = []
++        let node = el
++        while (node) {
++            const parent = node.parentElement || (node.getRootNode && node.getRootNode().host)
++            if (!parent || parent === document.body || parent === document.documentElement) break
++            const cs = getComputedStyle(parent)
++            const y = /(auto|scroll|overlay)/.test(cs.overflowY) && parent.scrollHeight > parent.clientHeight + 4
++            const x = /(auto|scroll|overlay)/.test(cs.overflowX) && parent.scrollWidth > parent.clientWidth + 4
++            if (x || y) out.push(parent)
++            node = parent
++        }
++        return out
++    }
++
++    function ensureVisible(el) {
++        if (!el || !el.isConnected) return
++        const pad = 24
++        for (const sc of scrollParents(el)) {
++            const cs = getComputedStyle(sc)
++            let r = el.getBoundingClientRect()
++            const pr = sc.getBoundingClientRect()
++            if (/(auto|scroll|overlay)/.test(cs.overflowY) && sc.scrollHeight > sc.clientHeight + 4) {
++                if (r.top < pr.top + pad) sc.scrollTop -= (pr.top + pad - r.top)
++                else if (r.bottom > pr.bottom - pad) sc.scrollTop += (r.bottom - (pr.bottom - pad))
++            }
++            r = el.getBoundingClientRect()
++            if (/(auto|scroll|overlay)/.test(cs.overflowX) && sc.scrollWidth > sc.clientWidth + 4) {
++                if (r.left < pr.left + pad) sc.scrollLeft -= (pr.left + pad - r.left)
++                else if (r.right > pr.right - pad) sc.scrollLeft += (r.right - (pr.right - pad))
++            }
++        }
++
++        const r = el.getBoundingClientRect()
++        const topPad = 72
++        const bottomPad = 76
++        if (r.top < topPad) window.scrollBy(0, r.top - topPad)
++        else if (r.bottom > innerHeight - bottomPad) window.scrollBy(0, r.bottom - (innerHeight - bottomPad))
++        if (r.left < pad) window.scrollBy(r.left - pad, 0)
++        else if (r.right > innerWidth - pad) window.scrollBy(r.right - (innerWidth - pad), 0)
++    }
++
++    function setFocus(el, scroll = true) {
++        if (!el) return
++        if (el === focused) {
++            if (scroll) ensureVisible(el)
++            drawRing()
++            return
++        }
++        focused = el
++        if (scroll) ensureVisible(el)
++        drawRing()
++    }
++
++    function score(fromRect, rect, dir) {
++        const fx = fromRect.left + fromRect.width / 2
++        const fy = fromRect.top + fromRect.height / 2
++        const tx = rect.left + rect.width / 2
++        const ty = rect.top + rect.height / 2
++        const dx = tx - fx
++        const dy = ty - fy
++        const step = 4
++
++        if (dir === 'right' && dx <= step) return null
++        if (dir === 'left' && dx >= -step) return null
++        if (dir === 'down' && dy <= step) return null
++        if (dir === 'up' && dy >= -step) return null
++
++        const overlap = (a0, a1, b0, b1) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0))
++        const horizontal = dir === 'left' || dir === 'right'
++        const parallel = horizontal
++            ? overlap(fromRect.top, fromRect.bottom, rect.top, rect.bottom)
++            : overlap(fromRect.left, fromRect.right, rect.left, rect.right)
++        const span = horizontal
++            ? Math.min(fromRect.height, rect.height)
++            : Math.min(fromRect.width, rect.width)
++        const aligned = span > 0 && parallel >= span * 0.34
++        const primary = horizontal ? Math.abs(dx) : Math.abs(dy)
++        const perpendicular = horizontal ? Math.abs(dy) : Math.abs(dx)
++        return (aligned ? 0 : 1e7) + primary + perpendicular * 2
++    }
++
++    function move(dir) {
++        pendingDefault = 0
++        autoFocus = false
++        ensureFresh()
++        const fromRect = focused ? focused.getBoundingClientRect() : null
++        let best = null
++        let bestScore = Infinity
++        for (const el of candidates) {
++            if (el === focused || !visible(el)) continue
++            if (!inScope(el)) continue
++            const rect = el.getBoundingClientRect()
++            const value = fromRect ? score(fromRect, rect, dir) : 0
++            if (value === null) continue
++            if (value < bestScore) {
++                bestScore = value
++                best = el
++            }
++        }
++        if (best) setFocus(best, true)
++        else if (!focused) focusDefault(candidates)
++    }
++
++    function activationTarget(el) {
++        if (!el) return null
++        const native = 'button, a[href], input, select, textarea, [role="menuitem"], [role="option"], [role="tab"], tp-yt-paper-item'
++        if (el.matches && el.matches(native)) return el
++        const inside = deepElements(el).filter(child => child.matches && child.matches(INTERACTIVE) && visible(child))
++        const link = inside.find(child => child.matches('a[href]') &&
++            !/action menu|more options/i.test(child.getAttribute('aria-label') || ''))
++        if (link) return link
++        const button = inside.find(child => child.matches('button, [role="button"], [role="menuitem"], [role="option"], [role="tab"], tp-yt-paper-item') &&
++            !/action menu|more options/i.test(child.getAttribute('aria-label') || ''))
++        if (button) return button
++        if (el.matches && el.matches(INTERACTIVE)) return el
++        return el
++    }
++
++    function activate(el) {
++        const target = activationTarget(el)
++        if (!target) return
++        if (target.matches('input, textarea, select')) {
++            target.focus({ preventScroll: true })
++            target.click()
++            return
++        }
++        target.click()
++    }
++
++    function searchInput() {
++        const box = document.querySelector('ytmusic-search-box')
++        return box && box.querySelector('input')
++    }
++
++    function openSearch() {
++        pendingDefault = 0
++        autoFocus = false
++        const box = document.querySelector('ytmusic-search-box')
++        const input = searchInput()
++        if (!box) return
++        if (focused && focused !== box && !(focused.closest && focused.closest('ytmusic-search-box'))) {
++            savedFocus = focused
++        }
++        setFocus(box, false)
++        if (input) {
++            input.focus({ preventScroll: true })
++            input.click()
++        }
++    }
++
++    function mediaElement() {
++        const all = [...document.querySelectorAll('video, audio')]
++        return all.find(el => el.currentSrc || el.src || el.readyState > 0) || null
++    }
++
++    function togglePlay() {
++        const media = mediaElement()
++        if (!media) return
++        if (media.paused) {
++            const played = media.play()
++            if (played && played.catch) played.catch(() => {})
++        } else {
++            media.pause()
++        }
++    }
++
++    function playerButton(label) {
++        const bar = document.querySelector('ytmusic-player-bar')
++        if (!bar) return null
++        const wanted = label.toLowerCase()
++        return [...bar.querySelectorAll('button, [role="button"]')].find(button =>
++            (button.getAttribute('aria-label') || '').trim().toLowerCase() === wanted && visible(button)
++        )
++    }
++
++    function clickPlayer(label) {
++        const button = playerButton(label)
++        if (button) button.click()
++    }
++
++    function contextMenu(el) {
++        if (!el || findScope()) return
++        const containers = 'ytmusic-player-bar, ytmusic-player-queue-item, ' +
++            'ytmusic-two-row-item-renderer, ytmusic-responsive-list-item-renderer, ' +
++            'ytmusic-card-shelf-renderer, ytmusic-responsive-header-renderer, ' +
++            'ytmusic-detail-header-renderer, ytmusic-guide-entry-renderer'
++        let node = el
++        while (node && node !== document.body) {
++            if (node.matches && node.matches(containers)) {
++                const button = deepElements(node).find(child => child.matches &&
++                    child.matches('button, [role="button"], tp-yt-paper-icon-button') &&
++                    /action menu|^more$|more options|options menu|^menu$/i.test(child.getAttribute('aria-label') || '') &&
++                    visible(child))
++                if (button) {
++                    button.click()
++                    return
++                }
++                if (node.matches('ytmusic-player-bar')) return
++            }
++            node = node.parentElement || (node.getRootNode && node.getRootNode().host)
++        }
++    }
++
++    function escape() {
++        const targets = [document, window, searchInput(), document.activeElement, focused]
++        for (const target of targets) {
++            if (!target || !target.dispatchEvent) continue
++            for (const type of ['keydown', 'keyup']) {
++                target.dispatchEvent(new KeyboardEvent(type, {
++                    key: 'Escape',
++                    code: 'Escape',
++                    keyCode: 27,
++                    which: 27,
++                    bubbles: true,
++                    cancelable: true
++                }))
++            }
++        }
++    }
++
++    function closeScope(open) {
++        escape()
++        setTimeout(() => {
++            if (findScope() !== open) {
++                dirty = true
++                return
++            }
++            const close = open.querySelector && open.querySelector('button[aria-label*="Close" i], [aria-label="Close" i], #close-button')
++            if (close && visible(close)) {
++                close.click()
++            } else if (open.id === 'suggestion-list') {
++                const clear = document.querySelector('ytmusic-search-box #clear-button button, ytmusic-search-box #clear-button')
++                if (clear && visible(clear)) {
++                    clear.click()
++                } else {
++                    const input = searchInput()
++                    if (input) input.blur()
++                }
++            } else {
++                const backdrop = document.querySelector('tp-yt-iron-overlay-backdrop:not([aria-hidden="true"]), .backdrop')
++                if (backdrop) backdrop.click()
++            }
++            dirty = true
++        }, 120)
++    }
++
++    function isStartPage() {
++        return location.host === 'music.youtube.com' &&
++            (location.pathname === '/' || location.pathname === '/tv')
++    }
++
++    function back() {
++        const open = findScope()
++        if (open) {
++            closeScope(open)
++            return
++        }
++        if (isStartPage()) return
++        history.back()
++    }
++
++    function verticalScroller(el) {
++        let node = el
++        while (node) {
++            const cs = getComputedStyle(node)
++            if (/(auto|scroll|overlay)/.test(cs.overflowY) && node.scrollHeight > node.clientHeight + 4) return node
++            node = node.parentElement || (node.getRootNode && node.getRootNode().host)
++            if (!node || node === document.body || node === document.documentElement) break
++        }
++        return document.scrollingElement || document.documentElement
++    }
++
++    function pageFocus() {
++        const pool = scopeCandidates(candidates, scope).filter(el => {
++            if (scope) return true
++            return !(el.closest && el.closest('ytmusic-nav-bar, ytmusic-guide-renderer, ytmusic-player-bar'))
++        })
++        const content = pool.filter(el => el.matches &&
++            el.matches('ytmusic-two-row-item-renderer, ytmusic-responsive-list-item-renderer, ytmusic-guide-entry-renderer, ytmusic-chip-cloud-chip-renderer'))
++        const contentShown = content.filter(inViewport)
++        const shown = contentShown.length ? contentShown : pool.filter(inViewport)
++        if (!shown.length) {
++            firstVisible(candidates, scope)
++            return
++        }
++        const middle = innerHeight / 2
++        shown.sort((a, b) => {
++            const ra = a.getBoundingClientRect()
++            const rb = b.getBoundingClientRect()
++            return Math.abs(ra.top + ra.height / 2 - middle) - Math.abs(rb.top + rb.height / 2 - middle) ||
++                ra.top - rb.top
++        })
++        setFocus(shown[0], false)
++    }
++
++    function pageScroll(direction) {
++        ensureFresh()
++        let target = focused ? verticalScroller(focused) : null
++        if (!target && scope) target = verticalScroller(scope)
++        if (!target) target = document.scrollingElement || document.documentElement
++        const amount = Math.max(240, (target.clientHeight || innerHeight) * 0.8) * direction
++        if (target === document.scrollingElement || target === document.documentElement) {
++            window.scrollBy({ top: amount, behavior: 'smooth' })
++        } else {
++            target.scrollBy({ top: amount, behavior: 'smooth' })
++        }
++        setTimeout(() => {
++            pageFocus()
++            dirty = true
++        }, 350)
++    }
++
++    function buttonDown(index) {
++        pendingDefault = 0
++        autoFocus = false
++        switch (index) {
++        case BTN.A: ensureFresh(); activate(focused); break
++        case BTN.B: back(); break
++        case BTN.X: openSearch(); break
++        case BTN.Y: togglePlay(); break
++        case BTN.LB: clickPlayer('Previous'); break
++        case BTN.RB: clickPlayer('Next'); break
++        case BTN.START: contextMenu(focused); break
++        case BTN.LT: pageScroll(-1); break
++        case BTN.RT: pageScroll(1); break
++        }
++    }
++
++    function updateDirection(dir) {
++        if (dir === padDir) {
++            if (dir && performance.now() >= nextRepeat) {
++                move(dir)
++                nextRepeat = performance.now() + REPEAT_INTERVAL
++            }
++            return
++        }
++        padDir = dir
++        if (!dir) return
++        move(dir)
++        nextRepeat = performance.now() + REPEAT_DELAY
++    }
++
++    function pollPad() {
++        const gamepads = navigator.getGamepads ? navigator.getGamepads() : []
++        let pad = null
++        for (const candidate of gamepads) {
++            if (candidate && candidate.connected) {
++                pad = candidate
++                break
++            }
++        }
++        if (!pad) {
++            if (lastPad) {
++                padButtons = []
++                lastPad = null
++                updateDirection(null)
++            }
++            return
++        }
++        lastPad = pad
++
++        for (let i = 0; i < pad.buttons.length; i++) {
++            const pressed = !!(pad.buttons[i] && pad.buttons[i].pressed)
++            if (pressed && !padButtons[i]) buttonDown(i)
++            padButtons[i] = pressed
++        }
++
++        let dir = null
++        for (const index of [12, 13, 14, 15]) {
++            if (pad.buttons[index] && pad.buttons[index].pressed) {
++                dir = NAV_BUTTONS[index]
++                break
++            }
++        }
++        if (!dir) {
++            const x = (pad.axes && pad.axes[0]) || 0
++            const y = (pad.axes && pad.axes[1]) || 0
++            const threshold = padDir ? RELEASE : DEADZONE
++            if (Math.abs(y) >= threshold && Math.abs(y) >= Math.abs(x)) dir = y < 0 ? 'up' : 'down'
++            else if (Math.abs(x) >= threshold) dir = x < 0 ? 'left' : 'right'
++        }
++        updateDirection(dir)
++    }
++
++    function loop() {
++        if (dirty && performance.now() - lastMutation > 80) {
++            refresh()
++            dirty = false
++        } else if (focused && (!focused.isConnected || !visible(focused))) {
++            refresh()
++            dirty = false
++        }
++        drawRing()
++        pollPad()
++        requestAnimationFrame(loop)
++    }
++
++    function start() {
++        makeRing()
++        const observer = new MutationObserver(() => {
++            dirty = true
++            lastMutation = performance.now()
++        })
++        observer.observe(document.documentElement, {
++            childList: true,
++            subtree: true,
++            attributes: true,
++            attributeFilter: ['aria-hidden', 'hidden', 'style', 'class']
++        })
++        refresh()
++        dirty = false
++        requestAnimationFrame(loop)
++    }
++
++    if (document.readyState === 'loading') {
++        document.addEventListener('DOMContentLoaded', start, { once: true })
++    } else {
++        start()
++    }
++
++    // Read-only hooks for the store's headless pad check; absent in normal use.
++    if (window.__COUCHDOGS_PAD_TEST__) {
++        window.__couchdogsPad = {
++            get focused() { return focused },
++            get candidates() { return candidates },
++            get scope() { return scope },
++            move,
++            activate,
++            back,
++            contextMenu,
++            openSearch,
++            refresh
++        }
++    }
++}
 --- a/src/ua.js
 +++ b/src/ua.js
-@@ -60,11 +60,22 @@ function isGoogleHost(host) {
+@@ -60,11 +60,22 @@
  //identification
  const platform = getPlatform()
  
 -const userAgent = `Mozilla/5.0 (${platform.os}) Cobalt/${cobaltVersion} (unlike Gecko) v8/${v8Version}-jit gles Starboard/${starboardVersion}, ${brand}_DESKTOP_${getChipset()}_${modelYear}/${package.version} (${brand}, ${platform.model}) ${appId}/${package.version}`
-+//music.youtube.com/tv only serves its TV layout to a smart TV running a
-+//current Chromium: the Cobalt identity below and older Tizen agents (no
-+//Chrome/ token) get a "browser outdated" page there. So when started on the
-+//Music host, present as a smart TV on this Electron's own Chromium version
-+//and report Chromium client hints to match (measured 2026-11-29).
++//music.youtube.com is the desktop site, not leanback: it serves the same
++//desktop page at / and /tv. Keep VacuumTube's Cobalt identity away from it, as
++//it makes Google offer the TV flows, and send a normal desktop Chrome agent on
++//this Electron's own Chromium version with matching Chromium client hints
++//(measured 2026-11-29).
 +const onMusic = process.argv.some(arg => arg.includes('music.youtube.com'))
 +const chromeVersion = process.versions.chrome
 +const chromeMajorVersion = chromeVersion.split('.')[0]
 +
 +const cobaltUserAgent = `Mozilla/5.0 (${platform.os}) Cobalt/${cobaltVersion} (unlike Gecko) v8/${v8Version}-jit gles Starboard/${starboardVersion}, ${brand}_DESKTOP_${getChipset()}_${modelYear}/${package.version} (${brand}, ${platform.model}) ${appId}/${package.version}`
-+const musicUserAgent = `Mozilla/5.0 (Linux; SMART-TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeVersion} Safari/537.36`
++const musicUserAgent = `Mozilla/5.0 (${platform.os}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeVersion} Safari/537.36`
 +const userAgent = onMusic ? musicUserAgent : cobaltUserAgent
  const genericUserAgent = `VacuumTube/${package.version}` //for anything that isn't youtube/google (sponsorblock, dearrow, return youtube dislike, etc)
  
@@ -133,7 +939,7 @@
      brands: [ { brand, version: cobaltMajorVersion } ],
      fullVersionList: [ { brand, version: cobaltVersion.split('-')[0].split('.').slice(0, 3).join('.') } ],
      fullVersion: cobaltVersion.split('-')[0].split('.').slice(0, 3).join('.'),
-@@ -77,6 +88,21 @@ const userAgentMetadata = {
+@@ -77,6 +88,21 @@
      wow64: false
  }
  
