@@ -3,9 +3,9 @@
 # app's vendored hls.js and Quicksand carry theirs inside the release tarball
 # and are copied to /usr/share/licenses/couchdogs during the build.
 - name: RTP Play
-  version: 0.1.0
+  version: 0.3.0
   licence: MIT
-  source: https://github.com/citizenjc/couchdogs-rtp-play/tree/v0.1.0
+  source: https://github.com/citizenjc/couchdogs-rtp-play/tree/v0.3.0
   licence_file: /opt/rtp-play/app/LICENSE
   path: /opt/rtp-play
 - name: Electron
