@@ -1,8 +1,9 @@
 # syntax=docker/dockerfile:1
 # Couchdogs YouTube Music image (couchdogs-youtube-music:local): VacuumTube
 # (github.com/shy1132/VacuumTube, MIT), the same pinned release as
-# apps/vacuumtube, opened at https://music.youtube.com/tv with VacuumTube's TV
-# user agent and controller support. The release hardcodes youtube.com/tv, so
+# apps/vacuumtube, opened at https://music.youtube.com with a desktop Chrome
+# identity, Google's consent cookie and Couchdogs' pad layer (spatial focus
+# over the page, not a TV overlay). The release hardcodes youtube.com/tv, so
 # vacuumtube-music.patch makes the start URL a --url option (default unchanged)
 # and, on the Music host, loads only the preload modules that apply there.
 # The release's app.asar is unpacked to resources/app (Electron runs that too)

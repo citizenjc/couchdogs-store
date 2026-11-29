@@ -1,8 +1,8 @@
 # ADR 0045: what this image adds beyond its Fedora packages. The release tree
 # under /opt/vacuumtube ships Electron's and Chromium's licence texts; the app's
 # own MIT text is fetched from the release tag. This is the same VacuumTube
-# release as the YouTube image, unpacked to resources/app so its start URL can
-# be patched (see vacuumtube-music.patch).
+# release as the YouTube image, unpacked to resources/app so its start URL and
+# Music-only preload layer can be patched (see vacuumtube-music.patch).
 - name: VacuumTube
   version: 2.1.0
   licence: MIT
