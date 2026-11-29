@@ -165,7 +165,7 @@
  
 --- /dev/null
 +++ b/src/preload/modules/music-pad.js
-@@ -0,0 +1,885 @@
+@@ -0,0 +1,895 @@
 +// Couchdogs' couch layer for music.youtube.com (a VacuumTube preload module).
 +//
 +// YouTube Music's desktop page is built for a mouse and a keyboard; its
@@ -308,7 +308,7 @@
 +            }
 +        }
 +        for (const el of all) {
-+            if (el.matches && el.matches(INTERACTIVE) && !covered.has(el) && !carouselArrow(el)) add(el)
++            if (el.matches && el.matches(INTERACTIVE) && !covered.has(el) && !carouselArrow(el) && !shelfHeading(el)) add(el)
 +        }
 +        return list
 +    }
@@ -320,6 +320,16 @@
 +        if (!el.matches || !el.matches('button, [role="button"]')) return false
 +        if (!/^(previous|next)$/i.test((el.getAttribute('aria-label') || '').trim())) return false
 +        return !(el.closest && el.closest('ytmusic-player-bar'))
++    }
++
++    // A shelf's title is a link on the desktop page, but it is a heading, not
++    // content: the cards under it are the stops. Left from a card in the first
++    // column was landing on "New releases" instead of the guide, and Up from
++    // the chips row could bounce through one.
++    function shelfHeading(el) {
++        if (!el.matches || !el.matches('a[href]') || !el.closest) return false
++        return !!el.closest('ytmusic-shelf-renderer, ytmusic-carousel-shelf-renderer, ytmusic-grid-renderer') &&
++            !!el.closest('#title')
 +    }
 +
 +    function byPosition(a, b) {
