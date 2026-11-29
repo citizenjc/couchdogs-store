@@ -11,9 +11,12 @@
 # all" (SOCS=CAI) before the first load, since consent.youtube.com is a desktop
 # page a controller cannot use, and it adds music-pad.js: a Couchdogs pad layer
 # with spatial focus over the page's actionable elements and the media keys,
-# driven by the pad and by a TV remote's keys
-# (see that file). Full screen is forced by start.sh, and the patch zooms the
-# page by the screen height / 1080 so the desktop layout reads on a 4K TV.
+# driven by the pad and by a TV remote's keys (see that file). Google's sign-in
+# and consent pages are part of the Music sign-in flow, so the patch loads the
+# pad and the keys there too, where the ring stops at the page's own inputs,
+# buttons and links, and Back returns to music.youtube.com instead of walking
+# the redirect chain. Full screen is forced by start.sh, and the patch zooms
+# the page by the screen height / 1080 so the desktop layout reads on a 4K TV.
 # Everything else is upstream as released.
 #
 # Applied at image build time, after the release's app.asar is unpacked into
@@ -99,12 +102,17 @@
          configManager.update({ fullscreen: true })
 --- a/src/preload/index.js
 +++ b/src/preload/index.js
-@@ -1,24 +1,45 @@
+@@ -1,24 +1,59 @@
 -if (location.host === 'www.youtube.com' && location.pathname === '/tv') {
 +const onYouTubeTv = location.host === 'www.youtube.com' && location.pathname === '/tv'
 +const onMusic = location.host === 'music.youtube.com'
++// Google's sign-in and consent pages are part of the Music sign-in flow. Load
++// the pad and the keys there too, but not the modules that read Music's DOM.
++const onGoogleSignIn = location.host === 'accounts.google.com' ||
++    location.host === 'consent.youtube.com' ||
++    location.host === 'consent.google.com'
 +
-+if (onYouTubeTv || onMusic) {
++if (onYouTubeTv || onMusic || onGoogleSignIn) {
      const xhrModifiers = require('./util/xhrModifiers')
      xhrModifiers.block() //it makes an xhr request pretty fast as soon as it loads, so fast that some modules don't have time to modify it...
  
@@ -125,6 +133,14 @@
 +        'no-f11'
 +    ])
 +
++    // Google's sign-in pages are their own desktop pages, not Music's: the
++    // pad, the volume keys and a clean exit are all that applies.
++    const signInModules = new Set([
++        'music-pad',
++        'volume-control',
++        'fix-exit'
++    ])
++
      let modulesPath = path.join(__dirname, 'modules')
      let moduleFiles = fs.readdirSync(modulesPath, { withFileTypes: true })
  
@@ -143,12 +159,13 @@
          }
  
 +        if (onMusic && !musicModules.has(name)) continue;
++        if (onGoogleSignIn && !signInModules.has(name)) continue;
          modules.push(require(modulePath))
      }
  
 --- /dev/null
 +++ b/src/preload/modules/music-pad.js
-@@ -0,0 +1,811 @@
+@@ -0,0 +1,895 @@
 +// Couchdogs' couch layer for music.youtube.com (a VacuumTube preload module).
 +//
 +// YouTube Music's desktop page is built for a mouse and a keyboard; its
@@ -165,6 +182,12 @@
 +// Text still comes from the system: Couchdogs sends the device keyboard's
 +// text through XTest (ADR 0028), and X focuses the search box. There is no
 +// in-app keyboard and no hint bar (the owner rejected overlay bars).
++//
++// Google's sign-in and consent pages are part of the Music sign-in flow and
++// src/preload/index.js loads this module there too. Those pages have no
++// ytmusic-* elements, so on them the ring stops at the page's own inputs,
++// buttons and links, a focused text field keeps Left/Right and Enter, and
++// Back returns to music.youtube.com instead of walking the redirect chain.
 +
 +module.exports = () => {
 +    const COLOUR = '#E8833A'
@@ -177,6 +200,13 @@
 +
 +    const NAV_BUTTONS = { 12: 'up', 13: 'down', 14: 'left', 15: 'right' }
 +    const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9 }
++
++    const onMusicHost = location.host === 'music.youtube.com'
++    // accounts.google.com is the sign-in page; the consent hosts are where
++    // Google sometimes sends the same flow before it.
++    const onSignInHost = location.host === 'accounts.google.com' ||
++        location.host === 'consent.youtube.com' ||
++        location.host === 'consent.google.com'
 +
 +    // One focus stop per card, row, guide item, chip, search box and menu item.
 +    // Their inner links and buttons stay clickable, but are not extra stops.
@@ -278,7 +308,7 @@
 +            }
 +        }
 +        for (const el of all) {
-+            if (el.matches && el.matches(INTERACTIVE) && !covered.has(el) && !carouselArrow(el)) add(el)
++            if (el.matches && el.matches(INTERACTIVE) && !covered.has(el) && !carouselArrow(el) && !shelfHeading(el)) add(el)
 +        }
 +        return list
 +    }
@@ -290,6 +320,16 @@
 +        if (!el.matches || !el.matches('button, [role="button"]')) return false
 +        if (!/^(previous|next)$/i.test((el.getAttribute('aria-label') || '').trim())) return false
 +        return !(el.closest && el.closest('ytmusic-player-bar'))
++    }
++
++    // A shelf's title is a link on the desktop page, but it is a heading, not
++    // content: the cards under it are the stops. Left from a card in the first
++    // column was landing on "New releases" instead of the guide, and Up from
++    // the chips row could bounce through one.
++    function shelfHeading(el) {
++        if (!el.matches || !el.matches('a[href]') || !el.closest) return false
++        return !!el.closest('ytmusic-shelf-renderer, ytmusic-carousel-shelf-renderer, ytmusic-grid-renderer') &&
++            !!el.closest('#title')
 +    }
 +
 +    function byPosition(a, b) {
@@ -327,6 +367,8 @@
 +    }
 +
 +    function focusDefault(list) {
++        if (!onMusicHost) return focusGeneric(list)
++
 +        const content = list.filter(el => el.matches &&
 +            el.matches('ytmusic-two-row-item-renderer, ytmusic-responsive-list-item-renderer'))
 +        const shown = content.filter(inViewport).sort(byPosition)
@@ -362,6 +404,33 @@
 +            return 'search'
 +        }
 +
++        const first = list.slice().sort(byPosition)[0]
++        if (first) {
++            setFocus(first, true)
++            return 'other'
++        }
++        return 'none'
++    }
++
++    // A generic page (Google's sign-in): start on whatever the page itself
++    // focused, then the first text field, then the first thing in reading
++    // order, so the person can type their address straight away.
++    function focusGeneric(list) {
++        const shown = list.filter(inViewport).sort(byPosition)
++        const active = activeElementDeep()
++        if (active && list.includes(active) && visible(active)) {
++            setFocus(active, false)
++            return 'active'
++        }
++        const field = shown.find(el => textField(el))
++        if (field) {
++            setFocus(field, false)
++            return 'input'
++        }
++        if (shown[0]) {
++            setFocus(shown[0], false)
++            return 'content'
++        }
 +        const first = list.slice().sort(byPosition)[0]
 +        if (first) {
 +            setFocus(first, true)
@@ -733,6 +802,12 @@
 +    }
 +
 +    function back() {
++        // Sign-in is a redirect chain (accounts.google.com, consent hosts,
++        // music.youtube.com), so history.back() can bounce between them.
++        if (onSignInHost) {
++            location.href = 'https://music.youtube.com/'
++            return
++        }
 +        const open = findScope()
 +        if (open) {
 +            closeScope(open)
@@ -867,12 +942,31 @@
 +
 +    const KEY_DIRS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }
 +
-+    // Typing in the search box: its own caret and Enter (submit) stay the
-+    // page's, and only Up and Down leave it for the suggestions.
++    function activeElementDeep() {
++        let active = document.activeElement
++        while (active && active.shadowRoot && active.shadowRoot.activeElement) {
++            active = active.shadowRoot.activeElement
++        }
++        return active
++    }
++
++    function textField(el) {
++        if (!el || !el.matches) return false
++        if (el.matches('textarea')) return true
++        if (!el.matches('input')) return false
++        const type = (el.getAttribute('type') || 'text').toLowerCase()
++        return !['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio',
++            'range', 'reset', 'submit'].includes(type)
++    }
++
++    // Typing in a text field: its own caret and Enter (submit) stay the
++    // page's, and only Up and Down leave it. On YouTube Music that field is
++    // the search box; a sign-in page has its own address and password fields.
 +    function typing() {
-+        const active = document.activeElement
++        const active = activeElementDeep()
++        if (!onMusicHost) return textField(active)
 +        const input = searchInput()
-+        return !!input && (active === input || (active && active.shadowRoot && active.shadowRoot.activeElement === input))
++        return !!input && active === input
 +    }
 +
 +    function keyDown(e) {
@@ -889,6 +983,13 @@
 +            const now = performance.now()
 +            if (e.repeat && now < nextKeyRepeat) return
 +            nextKeyRepeat = now + (e.repeat ? REPEAT_INTERVAL : REPEAT_DELAY)
++            // On a generic page, Up/Down really leave the field, so text
++            // typed afterwards does not land in it unseen. YouTube Music's
++            // search box keeps focus for its suggestions.
++            if (inText && !onMusicHost) {
++                const active = activeElementDeep()
++                if (active && active.blur) active.blur()
++            }
 +            move(dir)
 +            return
 +        }
