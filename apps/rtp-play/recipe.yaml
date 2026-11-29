@@ -1,0 +1,20 @@
+# RTP Play's live TV and guide, in our own Electron app (the source lives at
+# github.com/citizenjc/couchdogs-rtp-play, MIT). Couchdogs' own icon (a TV with
+# a play mark), not RTP's logo.
+id: rtp-play
+title: RTP Play
+icon: rtp-play.svg
+image: couchdogs-rtp-play:local
+mem_limit: 2g
+devices: [gpu, sound]
+# Electron's Chromium locks its profile folder: a second copy on the same
+# folder would not start.
+copies: one
+# Chromium reads only the uinput pad plugged last: every pad on the screen
+# drives one shared pad here (ADR 0026).
+pads: one
+store:
+  about: "Unofficial: RTP's live TV and radio, with a guide, controller-first"
+  kind: watch
+  size: 2g
+  build: rtp-play

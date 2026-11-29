@@ -18,7 +18,7 @@ from conftest import REPO
 
 DIGEST = "sha256:" + "a" * 64
 REGISTRY = "ghcr.io/citizenjc"
-PULL_APPS = ("es-de", "jellyfin", "vacuumtube", "youtube-music")
+PULL_APPS = ("es-de", "jellyfin", "rtp-play", "vacuumtube", "youtube-music")
 HOST_APPS = ("plex", "spotify", "steam")
 
 
@@ -172,7 +172,7 @@ def test_a_typo_in_redistribute_fails_towards_the_host(root):
     path = root / "apps/jellyfin/recipe.yaml"
     path.write_text(path.read_text().replace("  build: jellyfin", "  build: jellyfin\n  redistribute: \"false\""))
     data = index_mod.build_index(root, serial=7, base_ref="base-ref", registry=REGISTRY,
-                                 previous=None, built=built(root, ("es-de", "vacuumtube", "youtube-music")))
+                                 previous=None, built=built(root, ("es-de", "rtp-play", "vacuumtube", "youtube-music")))
     jellyfin = next(entry for entry in data["apps"] if entry["id"] == "jellyfin")
     assert (jellyfin["image"], jellyfin["size"], jellyfin["redistribute"]) == (None, None, False)
     assert "jellyfin" not in [entry["app"] for entry in index_mod.plan(root, REGISTRY, None)["include"]]
@@ -325,7 +325,7 @@ def test_a_removed_app_is_a_change(root, tmp_path):
     first, second = tmp_path / "first", tmp_path / "second"
     index_mod.write_out(first, root, publish(root))
     shutil.rmtree(root / "apps/vacuumtube")
-    index_mod.write_out(second, root, published_like(root, ("es-de", "jellyfin", "youtube-music")))
+    index_mod.write_out(second, root, published_like(root, ("es-de", "jellyfin", "rtp-play", "youtube-music")))
     same, reason = index_mod.same_artifact(second, first)
     assert not same and reason in ("index.json differs", "a build folder was added or removed")
 
