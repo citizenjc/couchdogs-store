@@ -10,7 +10,8 @@
 # On the Music host it also answers Google's EU cookie consent with "Reject
 # all" (SOCS=CAI) before the first load, since consent.youtube.com is a desktop
 # page a controller cannot use, and it adds music-pad.js: a Couchdogs pad layer
-# with spatial focus over the page's actionable elements and the media keys
+# with spatial focus over the page's actionable elements and the media keys,
+# driven by the pad and by a TV remote's keys
 # (see that file). Full screen is forced by start.sh, and the patch zooms the
 # page by the screen height / 1080 so the desktop layout reads on a 4K TV.
 # Everything else is upstream as released.
@@ -147,16 +148,18 @@
  
 --- /dev/null
 +++ b/src/preload/modules/music-pad.js
-@@ -0,0 +1,764 @@
+@@ -0,0 +1,811 @@
 +// Couchdogs' couch layer for music.youtube.com (a VacuumTube preload module).
 +//
 +// YouTube Music's desktop page is built for a mouse and a keyboard; its
 +// leanback page (youtube.com/tv) cannot drive it. Couchdogs keeps the real
 +// desktop site (sign-in, library, playlists) and this module adds what a pad
 +// needs: spatial focus over the page's actionable elements, a visible focus
-+// ring, and the usual media keys. It reads the pad through the Gamepad API,
-+// so Couchdogs' one shared virtual pad (ADR 0026) is the only input path; on
-+// the Music host src/preload/index.js loads this module instead of
++// ring, and the usual media keys. It reads the pad through the Gamepad API
++// (Couchdogs' one shared virtual pad, ADR 0026) and a TV remote's keys, which
++// padd sends as plain keyboard keys (ADR 0038: arrows, OK as Enter, Back as
++// Escape, Menu as the context menu key), so both drive the same focus. On the
++// Music host src/preload/index.js loads this module instead of
 +// controller-support, so a press is handled once.
 +//
 +// Text still comes from the system: Couchdogs sends the device keyboard's
@@ -215,6 +218,7 @@
 +    let padButtons = []
 +    let padDir = null
 +    let nextRepeat = 0
++    let nextKeyRepeat = 0
 +
 +    function deepElements(root) {
 +        const out = []
@@ -861,6 +865,46 @@
 +        updateDirection(dir)
 +    }
 +
++    const KEY_DIRS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }
++
++    // Typing in the search box: its own caret and Enter (submit) stay the
++    // page's, and only Up and Down leave it for the suggestions.
++    function typing() {
++        const active = document.activeElement
++        const input = searchInput()
++        return !!input && (active === input || (active && active.shadowRoot && active.shadowRoot.activeElement === input))
++    }
++
++    function keyDown(e) {
++        // Only real keys: escape() below sends synthetic Escapes to close
++        // YouTube Music's menus, and those must not come back as a Back.
++        if (!e.isTrusted || e.altKey || e.ctrlKey || e.metaKey) return
++        const dir = KEY_DIRS[e.key]
++        const inText = typing()
++        if (dir) {
++            if (inText && (dir === 'left' || dir === 'right')) return
++            e.preventDefault()
++            e.stopImmediatePropagation()
++            // A held Bluetooth key repeats every ~33 ms: step at the pad's pace.
++            const now = performance.now()
++            if (e.repeat && now < nextKeyRepeat) return
++            nextKeyRepeat = now + (e.repeat ? REPEAT_INTERVAL : REPEAT_DELAY)
++            move(dir)
++            return
++        }
++        let act = null
++        if (e.key === 'Enter' && !inText) act = () => { ensureFresh(); activate(focused) }
++        else if (e.key === 'Escape') act = back
++        else if (e.key === 'ContextMenu') act = () => contextMenu(focused)
++        if (!act) return
++        e.preventDefault()
++        e.stopImmediatePropagation()
++        if (e.repeat) return
++        pendingDefault = 0
++        autoFocus = false
++        act()
++    }
++
 +    function loop() {
 +        if (dirty && performance.now() - lastMutation > 80) {
 +            refresh()
@@ -888,6 +932,9 @@
 +        })
 +        refresh()
 +        dirty = false
++        // Capture on window: ahead of the page's own key handlers (which
++        // would scroll the page or start a shortcut).
++        window.addEventListener('keydown', keyDown, true)
 +        requestAnimationFrame(loop)
 +    }
 +
@@ -908,6 +955,7 @@
 +            back,
 +            contextMenu,
 +            openSearch,
++            keyDown,
 +            refresh
 +        }
 +    }

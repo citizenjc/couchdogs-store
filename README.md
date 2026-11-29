@@ -15,7 +15,7 @@
 | <img src="apps/plex/plex.png" width="40" alt=""> | **Plex** | Plex HTPC: your Plex server's films, shows and music | Watch |
 | <img src="apps/jellyfin/jellyfin.svg" width="40" alt=""> | **Jellyfin** | Jellyfin Desktop: your Jellyfin server's films, shows and music | Watch |
 | <img src="apps/vacuumtube/youtube.svg" width="40" alt=""> | **YouTube** | YouTube's TV app ([VacuumTube](https://github.com/shy1132/VacuumTube)), with controller support | Watch |
-| <img src="apps/youtube-music/youtube-music.svg" width="40" alt=""> | **YouTube Music** | YouTube Music's desktop site, in [VacuumTube](https://github.com/shy1132/VacuumTube), with a pad-driven focus layer | Watch |
+| <img src="apps/youtube-music/youtube-music.svg" width="40" alt=""> | **YouTube Music** | YouTube Music's desktop site, in [VacuumTube](https://github.com/shy1132/VacuumTube), with a focus layer for the pad and a TV remote | Watch |
 | <img src="apps/rtp-play/rtp-play.svg" width="40" alt=""> | **RTP Play** | RTP's live TV and radio, the guide with catch-up, and programmes on demand, in our own controller-first app | Watch |
 | <img src="apps/spotify/spotify.svg" width="40" alt=""> | **Spotify** | Spotify's desktop client ([Flathub](https://flathub.org/apps/com.spotify.Client)); the TV also becomes a Spotify Connect speaker for your phone | Watch |
 
