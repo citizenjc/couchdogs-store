@@ -91,7 +91,7 @@ These apps came from Couchdogs, which built them on the work of others.
 | Part | From | Licence |
 |---|---|---|
 | App icons (`apps/*/<icon>`) | Each app's own icon: ES-DE's from its AppImage ([ES-DE](https://es-de.org)), Plex's from the Plex HTPC Flatpak (Plex trademark, shown only to open Plex), YouTube's, YouTube Music's and RTP Play's drawn for Couchdogs (a TV with a play mark, a music note or a live dot, not their logos), Jellyfin's from Jellyfin Desktop ([jellyfin-desktop](https://github.com/jellyfin/jellyfin-desktop)), Steam's from Valve's launcher (Valve trademark, shown only to open Steam), Spotify's from its Flathub package ([com.spotify.Client](https://github.com/flathub/com.spotify.Client) `a3afae1`, Spotify trademark, shown only to open Spotify) | as the app |
-| RTP Play (`apps/rtp-play/`) | Our own app ([couchdogs-rtp-play](https://github.com/citizenjc/couchdogs-rtp-play)), built on RTP's public pages and clear HLS feeds; unofficial, not made or endorsed by RTP | MIT |
+| RTP Play (`apps/rtp-play/`) | Our own app ([couchdogs-rtp-play](https://github.com/citizenjc/couchdogs-rtp-play)), built on RTP's public pages and feeds; unofficial, not made or endorsed by RTP. Runs on castLabs' [Electron for Content Security](https://github.com/castlabs/electron-releases) so protected episodes play; Google's Widevine CDM is downloaded by it at first launch, never shipped in the image (ADR 0050) | MIT (ECS: castLabs' terms) |
 | How the ES-DE, Plex HTPC, Jellyfin and Steam images install their apps (`apps/*/image/`) | Wildlife app images ([gow](https://github.com/games-on-whales/gow) `c6f3f3d`), Games on Whales | MIT |
 | `vendor/base/` (entrypoint, device groups, udev hook) | Wildlife base image ([gow](https://github.com/games-on-whales/gow) `c6f3f3d`), Games on Whales | MIT |
 
@@ -100,7 +100,8 @@ PCSX2 (GPL-3.0+), Cemu (MPL-2.0), RetroArch (GPL-3.0), Gamescope
 (BSD-2-Clause), Plex HTPC (proprietary, from Flathub), VacuumTube (MIT),
 Jellyfin Desktop (GPL-2.0), Spotify (proprietary, from its Flathub package),
 Steam (proprietary, Valve; downloaded by its own launcher), RTP Play (our
-own, MIT).
+own, MIT; on castLabs ECS, whose Widevine CDM is proprietary, Google, and
+downloaded at first launch).
 
 ## Licence
 
