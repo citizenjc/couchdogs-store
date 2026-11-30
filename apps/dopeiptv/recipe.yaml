@@ -1,0 +1,23 @@
+# dopeIPTV, an IPTV player for a household's own M3U or Xtream source, on
+# Couchdogs' base image (image/ in this folder). No playlist, channel, logo or
+# provider is in the image: the household adds its own source in the app.
+id: dopeiptv
+title: dopeIPTV
+# Couchdogs' own icon (a TV with a play mark and signal waves), not dopeIPTV's
+# logo, in this app's folder.
+icon: dopeiptv.svg
+image: couchdogs-dopeiptv:local
+mem_limit: 2g
+devices: [gpu, sound]
+# Settings, sources and the guide cache live under ~/.config/dopeiptv and
+# ~/.cache/dopeiptv, on the app's home folder. One copy: the app's settings
+# and its phone remote are one per profile folder.
+copies: one
+# The pad arrives as padd's virtual Xbox controller. dopeIPTV reads it from
+# /dev/input through evdev (and SDL2 when present); the base's udev hook and
+# device-group hook already make that node readable, as for es-de.
+store:
+  about: "A player only: your household adds its own legal IPTV source (M3U or Xtream); a keyboard or mouse is needed once, for example from a phone or laptop that streams the TV"
+  kind: watch
+  size: 2g
+  build: dopeiptv
