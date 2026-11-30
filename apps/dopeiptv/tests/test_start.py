@@ -36,6 +36,7 @@ def test_seeds_tv_mode_updates_and_remote_only_on_first_run(tmp_path: Path):
         "tv_mode_start=true\n"
         "phone_remote=false\n"
         "check_updates=false\n"
+        "welcome_files_only=true\n"
     )
     assert path.stat().st_mode & 0o777 == 0o600
     assert path.parent.stat().st_mode & 0o777 == 0o700
@@ -77,3 +78,36 @@ def test_needs_the_screens_x_server(tmp_path: Path):
     assert out.returncode == 1
     assert "DISPLAY is not set" in out.stderr
     assert not conf(home).exists()
+
+
+def fake_bin(tmp_path: Path, height: int | None) -> str:
+    """A PATH with a fake xwininfo (or none), and an app that prints its scale."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    if height is not None:
+        x = bin_dir / "xwininfo"
+        x.write_text(f"#!/bin/sh\necho '  Width: 1'\necho '  Height: {height}'\n")
+        x.chmod(0o755)
+    return f"{bin_dir}:{os.environ['PATH']}"
+
+
+def scale_for(tmp_path: Path, height: int | None) -> str:
+    home = tmp_path / "home"
+    home.mkdir(parents=True)
+    app = tmp_path / "app"
+    app.write_text("#!/bin/sh\necho \"$QT_SCALE_FACTOR\"\n")
+    app.chmod(0o755)
+    env = {"PATH": fake_bin(tmp_path, height), "HOME": str(home), "DISPLAY": "x",
+           "COUCHDOGS_DOPEIPTV_APP": str(app)}
+    out = subprocess.run(["bash", str(START)], env=env, capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    return out.stdout.strip()
+
+
+def test_scales_to_the_screen_as_if_1080p(tmp_path: Path):
+    assert scale_for(tmp_path, 2160) == "2.00"
+
+
+def test_scale_stays_1_on_1080p_or_without_xwininfo(tmp_path: Path):
+    assert scale_for(tmp_path / "a", 1080) == "1.00"
+    assert scale_for(tmp_path / "b", None) == "1.00"
