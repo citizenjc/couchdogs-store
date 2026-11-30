@@ -15,8 +15,12 @@
 # and consent pages are part of the Music sign-in flow, so the patch loads the
 # pad and the keys there too, where the ring stops at the page's own inputs,
 # buttons and links, and Back returns to music.youtube.com instead of walking
-# the redirect chain. Full screen is forced by start.sh, and the patch zooms
-# the page by the screen height / 1080 so the desktop layout reads on a 4K TV.
+# the redirect chain. When Google puts a page of its own (a password nudge, a
+# security checkup) into the sign-in and drops the way back, the patch
+# finishes the YouTube half with a passive Google sign-in instead of leaving
+# the person on YouTube's "issue signing you in" page. Full screen is forced
+# by start.sh, and the patch zooms the page by the screen height / 1080 so
+# the desktop layout reads on a 4K TV.
 # Everything else is upstream as released.
 #
 # Applied at image build time, after the release's app.asar is unpacked into
@@ -43,7 +47,7 @@
  const runningOnSteam = process.env.SteamOS === '1' && process.env.SteamGamepadUI === '1'
  
  let win;
-@@ -319,6 +321,25 @@
+@@ -319,6 +321,54 @@
              createWindow()
          }
      })
@@ -66,10 +70,39 @@
 +    const height = electron.screen.getPrimaryDisplay().size.height || 1080;
 +    const factor = Math.max(1, Math.round((height / 1080) * 100) / 100);
 +    win.webContents.setZoomFactor(factor)
++}
++
++//Google signs in on accounts.google.com, then hands the session to YouTube
++//(accounts.youtube.com/accounts/SetSID) on its way back to the continue URL.
++//When Google puts a page of its own in between (a change-password nudge, a
++//security checkup), the continue URL is lost: the person ends up on
++//myaccount.google.com, or on www.youtube.com/oops ("There was an issue
++//signing you into YouTube"), signed in to Google but not to YouTube. Google
++//is signed in by then, so a passive ServiceLogin for the youtube service
++//goes straight through SetSID and back to Music, the same as signing in a
++//second time. At most once a minute, so a real failure cannot loop.
++const youtubeSigninUrl = 'https://accounts.google.com/ServiceLogin?service=youtube&passive=true&continue=' +
++    encodeURIComponent('https://www.youtube.com/signin?action_handle_signin=true&app=desktop&next=' +
++        encodeURIComponent('https://music.youtube.com/'))
++let lastSigninRetry = 0
++
++async function finishYoutubeSignin(url) {
++    const { host, pathname } = new URL(url)
++    const lost = host === 'myaccount.google.com' || (host === 'www.youtube.com' && pathname === '/oops')
++    if (!lost || Date.now() - lastSigninRetry < 60000) return;
++
++    const cookies = win.webContents.session.cookies
++    const google = await cookies.get({ url: 'https://accounts.google.com', name: 'SID' })
++    const youtube = await cookies.get({ url: 'https://www.youtube.com', name: 'SID' })
++    if (google.length === 0 || youtube.length > 0) return;
++
++    lastSigninRetry = Date.now()
++    console.log('Finishing the YouTube half of a Google sign-in')
++    win.loadURL(youtubeSigninUrl, { userAgent: ua.userAgent })
  }
  
  async function createWindow() {
-@@ -420,11 +441,30 @@
+@@ -420,11 +470,31 @@
      await win.loadURL('about:blank') //the metadata override can only be applied once there's a page
      await ua.applyToWebContents(win.webContents)
  
@@ -92,6 +125,7 @@
 +    win.webContents.on('dom-ready', applyTvZoom)
 +    win.webContents.on('did-finish-load', applyTvZoom)
 +    win.on('resize', applyTvZoom)
++    if (musicHost) win.webContents.on('did-navigate', (e, url) => finishYoutubeSignin(url))
      win.loadURL(youtubeUrl, { userAgent: ua.userAgent })
  
      //remember fullscreen preference
