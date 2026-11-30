@@ -26,7 +26,7 @@ def conf(home: Path) -> Path:
     return home / ".config/dopeiptv/dopeiptv.conf"
 
 
-def test_seeds_tv_mode_and_guide_only_on_first_run(tmp_path: Path):
+def test_seeds_tv_mode_updates_and_remote_only_on_first_run(tmp_path: Path):
     home = tmp_path / "home"
     out = run(tmp_path, home=home)
     assert out.returncode == 0, out.stderr
@@ -34,8 +34,8 @@ def test_seeds_tv_mode_and_guide_only_on_first_run(tmp_path: Path):
     assert path.read_text() == (
         "[General]\n"
         "tv_mode_start=true\n"
-        "welcome_files_only=true\n"
         "phone_remote=false\n"
+        "check_updates=false\n"
     )
     assert path.stat().st_mode & 0o777 == 0o600
     assert path.parent.stat().st_mode & 0o777 == 0o700

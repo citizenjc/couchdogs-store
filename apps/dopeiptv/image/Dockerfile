@@ -11,11 +11,16 @@ FROM couchdogs-base:local
 # PyInstaller keeps the GL stack, Wayland, the C++ runtime and the font stack on
 # the host on purpose (pyinstaller/dopeiptv.spec), so the driver and the fonts
 # match the machine. The base brings Mesa, libX11 and the C++ runtime;
-# libwayland and fontconfig/freetype are added here. The ldd check below fails
-# the build if anything else is missing.
+# libwayland, fontconfig/freetype, harfbuzz/expat and the xcb stack are added
+# here. The AppImage carries its own xcb-util-* and libxcb-cursor libraries,
+# but the Qt xcb platform plugin is loaded at run time, so the Fedora packages
+# are named too: the plugin must resolve even if the bundle path is not first.
+# The ldd check below fails the build if anything else is missing.
 RUN dnf -y install \
         libwayland-client libwayland-cursor libwayland-egl \
-        fontconfig freetype \
+        fontconfig freetype harfbuzz expat libxcb \
+        xcb-util xcb-util-image xcb-util-keysyms xcb-util-renderutil \
+        xcb-util-wm xcb-util-cursor \
     && dnf clean all
 
 # dopeIPTV 1.7.1, dopeIPTV-1.7.1-x86_64.AppImage. The sha256 is the line for
@@ -36,13 +41,20 @@ chmod +x dopeiptv.AppImage
 mv squashfs-root /opt/dopeiptv
 chmod -R a+rX /opt/dopeiptv
 # Fail now, not at a household's first launch, if a host library is missing.
-# libmpv is dlopen()ed by python-mpv, so ldd on the main binary would not see
-# it; with the bundle on the path, ldd reads its own NEEDED entries too.
+# libmpv is dlopen()ed by python-mpv, and Qt loads its platform plugins at run
+# time, so the launcher's own ldd is not enough: with the bundle on the path,
+# check every shared object in the tree, the launcher and the bundled ffmpeg.
 internal=/opt/dopeiptv/usr/dopeiptv/_internal
-missing=$(ldd /opt/dopeiptv/usr/dopeiptv/dopeiptv | grep 'not found' || true)
-missing+=$(LD_LIBRARY_PATH=$internal ldd "$internal/libmpv.so.2" | grep 'not found' || true)
-missing+=$(LD_LIBRARY_PATH=$internal ldd "$internal/ffmpeg" | grep 'not found' || true)
-[[ -z $missing ]] || { echo "missing libraries: $missing" >&2; exit 1; }
+missing=""
+while IFS= read -r -d '' lib; do
+    out=$(LD_LIBRARY_PATH=$internal ldd "$lib" 2>/dev/null | grep 'not found' || true)
+    [[ -z $out ]] || missing+="$lib: $out"$'\n'
+done < <(find "$internal" -name '*.so*' -type f -print0)
+for bin in /opt/dopeiptv/usr/dopeiptv/dopeiptv "$internal/ffmpeg"; do
+    out=$(LD_LIBRARY_PATH=$internal ldd "$bin" | grep 'not found' || true)
+    [[ -z $out ]] || missing+="$bin: $out"$'\n'
+done
+[[ -z $missing ]] || { printf 'missing libraries:\n%s' "$missing" >&2; exit 1; }
 cd /
 rm -rf "$work"
 EOF

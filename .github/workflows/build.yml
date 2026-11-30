@@ -316,6 +316,10 @@ jobs:
               curl -fsSL --retry 5 -o source/ffmpeg-n4.4.2.tar.gz https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n4.4.2.tar.gz
               details="dopeIPTV 1.7.1, mpv 0.34.1 and FFmpeg 4.4.2"
               ;;
+            *)
+              echo "no GPL source archives defined for $APP" >&2
+              exit 1
+              ;;
           esac
           for name in "${!archives[@]}"; do
             echo "${archives[$name]}  source/$name" | sha256sum -c -
