@@ -3,9 +3,9 @@
 # provider is in the image: the household adds its own source in the app.
 id: dopeiptv
 title: dopeIPTV
-# Couchdogs' own icon (a TV with a play mark and signal waves), not dopeIPTV's
-# logo, in this app's folder.
-icon: dopeiptv.svg
+# dopeIPTV's own icon (packaging/icons/io.github.slimture.dopeIPTV-256.png at
+# v1.7.1, GPL-3.0-or-later like the app): the tile opens dopeIPTV itself.
+icon: dopeiptv.png
 image: couchdogs-dopeiptv:local
 mem_limit: 2g
 devices: [gpu, sound]
