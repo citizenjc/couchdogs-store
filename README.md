@@ -17,7 +17,7 @@
 | <img src="apps/vacuumtube/youtube.svg" width="40" alt=""> | **YouTube** | YouTube's TV app ([VacuumTube](https://github.com/shy1132/VacuumTube)), with controller support | Watch |
 | <img src="apps/youtube-music/youtube-music.svg" width="40" alt=""> | **YouTube Music** | YouTube Music's desktop site, in [VacuumTube](https://github.com/shy1132/VacuumTube), with a focus layer for the pad and a TV remote | Watch |
 | <img src="apps/rtp-play/rtp-play.svg" width="40" alt=""> | **RTP Play** | RTP's live TV and radio, the guide with catch-up, and programmes on demand, in our own controller-first app | Watch |
-| <img src="apps/dopeiptv/dopeiptv.svg" width="40" alt=""> | **dopeIPTV** | An IPTV player ([dopeIPTV](https://github.com/slimture/dopeIPTV)) for your household's own legal M3U or Xtream source, in TV mode | Watch |
+| <img src="apps/dopeiptv/dopeiptv.png" width="40" alt=""> | **dopeIPTV** | An IPTV player ([dopeIPTV](https://github.com/slimture/dopeIPTV)) for your household's own legal M3U or Xtream source, in TV mode | Watch |
 | <img src="apps/spotify/spotify.svg" width="40" alt=""> | **Spotify** | Spotify's desktop client ([Flathub](https://flathub.org/apps/com.spotify.Client)); the TV also becomes a Spotify Connect speaker for your phone | Watch |
 
 This is where the store starts, not where it ends. Missing an app your household uses? [Ask for it](https://github.com/citizenjc/couchdogs-store/issues/new?template=app-request.yml) (no code needed), or [add it yourself](#add-or-change-an-app).
