@@ -15,12 +15,13 @@ FROM couchdogs-base:local
 # here. The AppImage carries its own xcb-util-* and libxcb-cursor libraries,
 # but the Qt xcb platform plugin is loaded at run time, so the Fedora packages
 # are named too: the plugin must resolve even if the bundle path is not first.
+# xwininfo reads the screen's size for the scale in start.sh.
 # The ldd check below fails the build if anything else is missing.
 RUN dnf -y install \
         libwayland-client libwayland-cursor libwayland-egl \
         fontconfig freetype harfbuzz expat libxcb \
         xcb-util xcb-util-image xcb-util-keysyms xcb-util-renderutil \
-        xcb-util-wm xcb-util-cursor \
+        xcb-util-wm xcb-util-cursor xwininfo \
     && dnf clean all
 
 # dopeIPTV 1.7.1, dopeIPTV-1.7.1-x86_64.AppImage. The sha256 is the line for
