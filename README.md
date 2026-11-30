@@ -17,7 +17,7 @@
 | <img src="apps/vacuumtube/youtube.svg" width="40" alt=""> | **YouTube** | YouTube's TV app ([VacuumTube](https://github.com/shy1132/VacuumTube)), with controller support | Watch |
 | <img src="apps/youtube-music/youtube-music.svg" width="40" alt=""> | **YouTube Music** | YouTube Music's desktop site, in [VacuumTube](https://github.com/shy1132/VacuumTube), with a focus layer for the pad and a TV remote | Watch |
 | <img src="apps/rtp-play/rtp-play.svg" width="40" alt=""> | **RTP Play** | RTP's live TV and radio, the guide with catch-up, and programmes on demand, in our own controller-first app | Watch |
-| <img src="apps/dopeiptv/dopeiptv.png" width="40" alt=""> | **dopeIPTV** | An IPTV player ([dopeIPTV](https://github.com/slimture/dopeIPTV)) for your household's own legal M3U or Xtream source, in TV mode | Watch |
+| <img src="apps/dopeiptv/dopeiptv.png" width="40" alt=""> | **dopeIPTV** | An IPTV player (upstream [dopeIPTV](https://github.com/slimture/dopeIPTV) 1.7.1 with [our fork](https://github.com/citizenjc/dopeIPTV)'s TV-mode Add source) for your household's own legal M3U or Xtream source, in TV mode | Watch |
 | <img src="apps/spotify/spotify.svg" width="40" alt=""> | **Spotify** | Spotify's desktop client ([Flathub](https://flathub.org/apps/com.spotify.Client)); the TV also becomes a Spotify Connect speaker for your phone | Watch |
 
 This is where the store starts, not where it ends. Missing an app your household uses? [Ask for it](https://github.com/citizenjc/couchdogs-store/issues/new?template=app-request.yml) (no code needed), or [add it yourself](#add-or-change-an-app).
@@ -93,7 +93,7 @@ These apps came from Couchdogs, which built them on the work of others.
 |---|---|---|
 | App icons (`apps/*/<icon>`) | Each app's own icon: ES-DE's from its AppImage ([ES-DE](https://es-de.org)), Plex's from the Plex HTPC Flatpak (Plex trademark, shown only to open Plex), YouTube's, YouTube Music's and RTP Play's drawn for Couchdogs (a TV with a play mark, a music note or a live dot, not their logos), dopeIPTV's from its repo ([dopeIPTV](https://github.com/slimture/dopeIPTV) `packaging/icons`, v1.7.1, GPL-3.0-or-later), Jellyfin's from Jellyfin Desktop ([jellyfin-desktop](https://github.com/jellyfin/jellyfin-desktop)), Steam's from Valve's launcher (Valve trademark, shown only to open Steam), Spotify's from its Flathub package ([com.spotify.Client](https://github.com/flathub/com.spotify.Client) `a3afae1`, Spotify trademark, shown only to open Spotify) | as the app |
 | RTP Play (`apps/rtp-play/`) | Our own app ([couchdogs-rtp-play](https://github.com/citizenjc/couchdogs-rtp-play)), built on RTP's public pages and feeds; unofficial, not made or endorsed by RTP. Runs on castLabs' [Electron for Content Security](https://github.com/castlabs/electron-releases) so protected episodes play; Google's Widevine CDM is downloaded by it at first launch, never shipped in the image (ADR 0050) | MIT (ECS: castLabs' terms) |
-| dopeIPTV (`apps/dopeiptv/`) | [dopeIPTV](https://github.com/slimture/dopeIPTV), a player for M3U, Xtream and Stalker sources, from its v1.7.1 AppImage. It ships no playlist, channel, logo or provider; the household supplies its own legal source | GPL-3.0-or-later |
+| dopeIPTV (`apps/dopeiptv/`) | Upstream [dopeIPTV](https://github.com/slimture/dopeIPTV) 1.7.1 plus the [Couchdogs fork](https://github.com/citizenjc/dopeIPTV/releases/tag/couchdogs-1.7.1.1)'s TV-mode Add source; the image runs the fork's source with libmpv and FFmpeg from upstream's v1.7.1 AppImage. It ships no playlist, channel, logo or provider; the household supplies its own legal source | GPL-3.0-or-later |
 | How the ES-DE, Plex HTPC, Jellyfin and Steam images install their apps (`apps/*/image/`) | Wildlife app images ([gow](https://github.com/games-on-whales/gow) `c6f3f3d`), Games on Whales | MIT |
 | `vendor/base/` (entrypoint, device groups, udev hook) | Wildlife base image ([gow](https://github.com/games-on-whales/gow) `c6f3f3d`), Games on Whales | MIT |
 
@@ -103,8 +103,9 @@ PCSX2 (GPL-3.0+), Cemu (MPL-2.0), RetroArch (GPL-3.0), Gamescope
 Jellyfin Desktop (GPL-2.0), Spotify (proprietary, from its Flathub package),
 Steam (proprietary, Valve; downloaded by its own launcher), RTP Play (our
 own, MIT; on castLabs ECS, whose Widevine CDM is proprietary, Google, and
-downloaded at first launch), dopeIPTV (GPL-3.0-or-later; its AppImage carries
-libmpv and FFmpeg, which keep their own licences).
+downloaded at first launch), dopeIPTV (GPL-3.0-or-later; its image runs the
+Couchdogs fork's source with libmpv and FFmpeg from upstream's AppImage,
+which keep their own licences).
 
 ## Licence
 

@@ -1,7 +1,8 @@
 #!/bin/bash
 # Starts dopeIPTV as an X11 client of the screen container's Gamescope (DISPLAY
-# comes from the runner). The app is dopeIPTV's own AppImage, unpacked under
-# /opt/dopeiptv by the image.
+# comes from the runner). The app is the Couchdogs fork's source under
+# /opt/dopeiptv, run by Fedora's python3 from the venv beside it; libmpv comes
+# from upstream's AppImage, kept under /opt/dopeiptv-mpv.
 #
 # Its settings are QSettings(ORG, ORG) with ORG = "dopeiptv"
 # (dopeiptv/__init__.py and app.py's _settings_at_start), which on Linux is
@@ -15,17 +16,21 @@
 #                        skips the first-run guide, which is a desktop dialog
 #                        and would otherwise come before TV mode until a source
 #                        exists (ui/mw_onboarding._welcome_due). It is read only
-#                        while no source is stored. TV mode cannot add a source,
-#                        so the first one is added once in the window's own
-#                        settings (Back twice on TV mode's Home leaves it),
-#                        typed as any text on a Couchdogs screen is.
+#                        while no source is stored. The fork can add a source
+#                        in TV mode (Options > Add source), so skipping the
+#                        guide no longer leaves a pad-only household stuck.
 #   phone_remote=false   the phone remote stays off until the person turns it
 #                        on (ui/mw_phone.ON_KEY and _phone_apply).
-#   check_updates=false  the image is pinned to v1.7.1, so an in-app update
-#                        cannot install anything (ui/set_system's update switch,
-#                        read by ui/mw_updates._maybe_check_updates).
+#   check_updates=false  the image is pinned to the release, so an in-app
+#                        update cannot install anything (ui/set_system's update
+#                        switch, read by ui/mw_updates._maybe_check_updates).
 # Later starts leave the file alone, so the household's own choices persist.
 set -euo pipefail
+
+# The libmpv set from the AppImage lives here. The image registered it with
+# ldconfig (python-mpv's find_library reads that cache); this also puts it on
+# the loader's path for libmpv's own dependencies.
+export LD_LIBRARY_PATH="/opt/dopeiptv-mpv${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
 if [[ -z ${DISPLAY:-} ]]; then
     echo "couchdogs: DISPLAY is not set, dopeIPTV needs the screen's X server" >&2
@@ -66,6 +71,11 @@ if [[ -z ${QT_SCALE_FACTOR:-} ]]; then
     export QT_SCALE_FACTOR
 fi
 
-# COUCHDOGS_DOPEIPTV_APP is a test hook; the image always uses /opt/dopeiptv.
-app=${COUCHDOGS_DOPEIPTV_APP:-/opt/dopeiptv/AppRun}
-exec "$app" "$@"
+# COUCHDOGS_DOPEIPTV_APP is a test hook: it replaces the whole launch. The
+# image runs the fork's source with the venv's python3;
+# COUCHDOGS_DOPEIPTV_PYTHON is a test hook for that interpreter.
+if [[ -n ${COUCHDOGS_DOPEIPTV_APP:-} ]]; then
+    exec "$COUCHDOGS_DOPEIPTV_APP" "$@"
+fi
+exec "${COUCHDOGS_DOPEIPTV_PYTHON:-/opt/dopeiptv/venv/bin/python}" \
+    /opt/dopeiptv/dopeiptv.py "$@"

@@ -111,3 +111,52 @@ def test_scales_to_the_screen_as_if_1080p(tmp_path: Path):
 def test_scale_stays_1_on_1080p_or_without_xwininfo(tmp_path: Path):
     assert scale_for(tmp_path / "a", 1080) == "1.00"
     assert scale_for(tmp_path / "b", None) == "1.00"
+
+
+def test_runs_the_fork_source_with_the_venv_python(tmp_path: Path):
+    home = tmp_path / "home"
+    home.mkdir()
+    python = tmp_path / "python"
+    python.write_text(
+        "#!/bin/sh\n"
+        "printf '%s\\n' \"$@\"\n"
+        "printf 'LD=%s\\n' \"${LD_LIBRARY_PATH:-}\"\n"
+    )
+    python.chmod(0o755)
+    env = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(home),
+        "DISPLAY": "x",
+        "COUCHDOGS_DOPEIPTV_PYTHON": str(python),
+    }
+    out = subprocess.run(
+        ["bash", str(START), "--self-check"], env=env, capture_output=True, text=True
+    )
+    assert out.returncode == 0, out.stderr
+    lines = out.stdout.splitlines()
+    assert lines[0] == "/opt/dopeiptv/dopeiptv.py"
+    assert lines[1] == "--self-check"
+    assert lines[2].startswith("LD=/opt/dopeiptv-mpv")
+
+
+def test_app_hook_still_replaces_the_whole_launch(tmp_path: Path):
+    home = tmp_path / "home"
+    home.mkdir()
+    python = tmp_path / "python"
+    python.write_text("#!/bin/sh\necho python ran\n")
+    python.chmod(0o755)
+    app = tmp_path / "app"
+    app.write_text("#!/bin/sh\nprintf 'app %s\\n' \"$*\"\n")
+    app.chmod(0o755)
+    env = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(home),
+        "DISPLAY": "x",
+        "COUCHDOGS_DOPEIPTV_PYTHON": str(python),
+        "COUCHDOGS_DOPEIPTV_APP": str(app),
+    }
+    out = subprocess.run(
+        ["bash", str(START), "one", "two"], env=env, capture_output=True, text=True
+    )
+    assert out.returncode == 0, out.stderr
+    assert out.stdout == "app one two\n"

@@ -1,12 +1,12 @@
-# ADR 0045: what this image adds beyond its Fedora packages. dopeIPTV is the
-# release AppImage, unpacked under /opt/dopeiptv. Its bundled libmpv and FFmpeg
-# are GPL components of that artifact, so they are declared here too and their
-# source tags are attached by the build workflow. The rest of the AppImage's
-# Python/Qt tree is part of dopeIPTV's own distribution and keeps its licences.
-- name: dopeIPTV
-  version: 1.7.1
+# ADR 0045: what this image adds beyond its Fedora packages. dopeIPTV runs
+# the Couchdogs fork's source (upstream dopeIPTV 1.7.1 plus TV-mode Add
+# source) under /opt/dopeiptv. The libmpv and FFmpeg libraries in
+# /opt/dopeiptv-mpv are the ones from upstream's v1.7.1 AppImage; they keep
+# their GPL licences and their source tags are attached by the build workflow.
+- name: dopeIPTV (Couchdogs fork of upstream dopeIPTV 1.7.1)
+  version: 1.7.1.1
   licence: GPL-3.0-or-later
-  source: https://github.com/slimture/dopeIPTV/tree/v1.7.1
+  source: https://github.com/citizenjc/dopeIPTV/releases/tag/couchdogs-1.7.1.1 (asset dopeIPTV-couchdogs-1.7.1.1.tar.gz, sha256 a1d3278e9fa0fd09ae43ac5561535ef1d7878ec928d559b4b6e40c7d9c14d6fe)
   licence_file: /usr/share/licenses/couchdogs/dopeiptv-LICENSE
   path: /opt/dopeiptv
 - name: mpv
@@ -14,10 +14,10 @@
   licence: GPL-2.0-or-later
   source: https://github.com/mpv-player/mpv/tree/v0.34.1
   licence_file: /usr/share/licenses/couchdogs/mpv-LICENSE.GPL
-  path: /opt/dopeiptv
+  path: /opt/dopeiptv-mpv
 - name: FFmpeg
   version: 4.4.2
   licence: GPL-2.0-or-later
   source: https://github.com/FFmpeg/FFmpeg/tree/n4.4.2
   licence_file: /usr/share/licenses/couchdogs/ffmpeg-COPYING.GPLv2
-  path: /opt/dopeiptv
+  path: /opt/dopeiptv-mpv

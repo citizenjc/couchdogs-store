@@ -293,7 +293,8 @@ jobs:
         run: |
           set -euo pipefail
           # Pinned by tag, and checked against the sha256 GitHub served for
-          # that tag's archive (read 2026-11-28; dopeIPTV 2026-11-30).
+          # that tag's archive (read 2026-11-28; dopeIPTV 2026-11-30, whose
+          # fork source is the release asset the image downloads).
           mkdir -p source
           case "$APP" in
             es-de)
@@ -307,14 +308,14 @@ jobs:
               ;;
             dopeiptv)
               declare -A archives=(
-                [dopeiptv-v1.7.1.tar.gz]=116068dcb026ea74d5d8cdb9697b480e9b209bd9b2d9643494883d7dd220bb43
+                [dopeIPTV-couchdogs-1.7.1.1.tar.gz]=a1d3278e9fa0fd09ae43ac5561535ef1d7878ec928d559b4b6e40c7d9c14d6fe
                 [mpv-v0.34.1.tar.gz]=32ded8c13b6398310fa27767378193dc1db6d78b006b70dbcbd3123a1445e746
                 [ffmpeg-n4.4.2.tar.gz]=2378c6ec0b0b7b4df4f87411afe72997e9d6803b1884398c1ef665c69e01eaea
               )
-              curl -fsSL --retry 5 -o source/dopeiptv-v1.7.1.tar.gz https://github.com/slimture/dopeIPTV/archive/refs/tags/v1.7.1.tar.gz
+              curl -fsSL --retry 5 -o source/dopeIPTV-couchdogs-1.7.1.1.tar.gz https://github.com/citizenjc/dopeIPTV/releases/download/couchdogs-1.7.1.1/dopeIPTV-couchdogs-1.7.1.1.tar.gz
               curl -fsSL --retry 5 -o source/mpv-v0.34.1.tar.gz https://github.com/mpv-player/mpv/archive/refs/tags/v0.34.1.tar.gz
               curl -fsSL --retry 5 -o source/ffmpeg-n4.4.2.tar.gz https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n4.4.2.tar.gz
-              details="dopeIPTV 1.7.1, mpv 0.34.1 and FFmpeg 4.4.2"
+              details="the Couchdogs dopeIPTV 1.7.1.1 fork (upstream dopeIPTV 1.7.1 plus its TV-mode Add source), mpv 0.34.1 and FFmpeg 4.4.2"
               ;;
             *)
               echo "no GPL source archives defined for $APP" >&2
