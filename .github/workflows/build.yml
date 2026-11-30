@@ -285,7 +285,7 @@ jobs:
       # notice; the declared AppImages get their pinned upstream tag tarball
       # attached to a release named for this image's digest.
       - name: Attach GPL source archives for ${{ matrix.app }}
-        if: matrix.app == 'es-de'
+        if: matrix.app == 'es-de' || matrix.app == 'dopeiptv'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APP: ${{ matrix.app }}
@@ -293,14 +293,30 @@ jobs:
         run: |
           set -euo pipefail
           # Pinned by tag, and checked against the sha256 GitHub served for
-          # that tag's archive (read 2026-11-28).
-          declare -A archives=(
-            [dolphin-2609a.tar.gz]=6e813c7994e093d9c95c208cafe5a36baf2a85a0aa46c60f31a37528baba9a13
-            [pcsx2-v2.8.2.tar.gz]=8d1762d568c92198e61a284064d0e5c0d2c6ab1c5bac60ef1330dd0fe44d10a7
-          )
+          # that tag's archive (read 2026-11-28; dopeIPTV 2026-11-30).
           mkdir -p source
-          curl -fsSL --retry 5 -o source/dolphin-2609a.tar.gz https://github.com/dolphin-emu/dolphin/archive/refs/tags/2609a.tar.gz
-          curl -fsSL --retry 5 -o source/pcsx2-v2.8.2.tar.gz https://github.com/PCSX2/pcsx2/archive/refs/tags/v2.8.2.tar.gz
+          case "$APP" in
+            es-de)
+              declare -A archives=(
+                [dolphin-2609a.tar.gz]=6e813c7994e093d9c95c208cafe5a36baf2a85a0aa46c60f31a37528baba9a13
+                [pcsx2-v2.8.2.tar.gz]=8d1762d568c92198e61a284064d0e5c0d2c6ab1c5bac60ef1330dd0fe44d10a7
+              )
+              curl -fsSL --retry 5 -o source/dolphin-2609a.tar.gz https://github.com/dolphin-emu/dolphin/archive/refs/tags/2609a.tar.gz
+              curl -fsSL --retry 5 -o source/pcsx2-v2.8.2.tar.gz https://github.com/PCSX2/pcsx2/archive/refs/tags/v2.8.2.tar.gz
+              details="Dolphin 2609a and PCSX2 2.8.2"
+              ;;
+            dopeiptv)
+              declare -A archives=(
+                [dopeiptv-v1.7.1.tar.gz]=116068dcb026ea74d5d8cdb9697b480e9b209bd9b2d9643494883d7dd220bb43
+                [mpv-v0.34.1.tar.gz]=32ded8c13b6398310fa27767378193dc1db6d78b006b70dbcbd3123a1445e746
+                [ffmpeg-n4.4.2.tar.gz]=2378c6ec0b0b7b4df4f87411afe72997e9d6803b1884398c1ef665c69e01eaea
+              )
+              curl -fsSL --retry 5 -o source/dopeiptv-v1.7.1.tar.gz https://github.com/slimture/dopeIPTV/archive/refs/tags/v1.7.1.tar.gz
+              curl -fsSL --retry 5 -o source/mpv-v0.34.1.tar.gz https://github.com/mpv-player/mpv/archive/refs/tags/v0.34.1.tar.gz
+              curl -fsSL --retry 5 -o source/ffmpeg-n4.4.2.tar.gz https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n4.4.2.tar.gz
+              details="dopeIPTV 1.7.1, mpv 0.34.1 and FFmpeg 4.4.2"
+              ;;
+          esac
           for name in "${!archives[@]}"; do
             echo "${archives[$name]}  source/$name" | sha256sum -c -
           done
@@ -310,7 +326,7 @@ jobs:
           else
             gh release create "$tag" source/* \
               --title "$APP $DIGEST" \
-              --notes "Source for the GPL components in the $APP image $DIGEST, as ADR 0045 requires: Dolphin 2609a and PCSX2 2.8.2. Package sources are linked from the image's THIRD-PARTY.md."
+              --notes "Source for the GPL components in the $APP image $DIGEST, as ADR 0045 requires: $details. Package sources are linked from the image's THIRD-PARTY.md."
           fi
       - name: Keep the digest and size for the index job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
