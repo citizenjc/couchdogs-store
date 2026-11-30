@@ -16,9 +16,9 @@
 #                        and would otherwise come before TV mode until a source
 #                        exists (ui/mw_onboarding._welcome_due). It is read only
 #                        while no source is stored. TV mode cannot add a source,
-#                        so the household adds the first one once with a
-#                        keyboard or mouse: Back twice on TV mode's Home leaves
-#                        it, then the window's own source settings.
+#                        so the first one is added once in the window's own
+#                        settings (Back twice on TV mode's Home leaves it),
+#                        typed as any text on a Couchdogs screen is.
 #   phone_remote=false   the phone remote stays off until the person turns it
 #                        on (ui/mw_phone.ON_KEY and _phone_apply).
 #   check_updates=false  the image is pinned to v1.7.1, so an in-app update
