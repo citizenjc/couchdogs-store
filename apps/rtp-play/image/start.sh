@@ -1,8 +1,11 @@
 #!/bin/bash
 # Starts RTP Play as an X11 client of the screen container's Gamescope (DISPLAY
 # comes from the runner). The app fetches RTP's pages and guide through
-# Electron's main process and plays the clear HLS feeds with its vendored
-# hls.js; only a profile folder, the GPU and the sound socket are needed.
+# Electron's main process, plays clear HLS with its vendored hls.js and
+# protected Widevine DASH with shaka-player. Only a profile folder, the GPU and
+# the sound socket are needed. The profile is ~/.config/RTP Play (the app's
+# productName), and ECS installs the Widevine CDM under its WidevineCdm folder
+# there, so the first-launch download survives later launches.
 set -euo pipefail
 
 if [[ -z ${DISPLAY:-} ]]; then
