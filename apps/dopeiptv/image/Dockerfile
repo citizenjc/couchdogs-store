@@ -29,7 +29,7 @@ RUN dnf -y install \
         fontconfig freetype harfbuzz expat libxcb dbus-libs \
         xcb-util xcb-util-image xcb-util-keysyms xcb-util-renderutil \
         xcb-util-wm xcb-util-cursor xwininfo \
-        python3 python3-pip \
+        python3 python3-pip python-pip-wheel \
     && dnf clean all
 
 # dopeIPTV 1.7.1, dopeIPTV-1.7.1-x86_64.AppImage. The sha256 is the line for
