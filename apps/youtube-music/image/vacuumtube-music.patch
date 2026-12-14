@@ -1,5 +1,5 @@
-# VacuumTube 2.1.0, github.com/shy1132/VacuumTube, commit
-# c41837214a509e81d3e65c60ee02a63976e7a39d (tag v2.1.0).
+# VacuumTube 2.1.1, github.com/shy1132/VacuumTube, commit
+# 8f1ceab66da7cecf2077610ab2d2cb4d88224bf1 (tag v2.1.1).
 #
 # Why: Couchdogs' YouTube Music app reuses this MIT release for the real
 # desktop music.youtube.com, but src/index.js hardcodes https://www.youtube.com/tv

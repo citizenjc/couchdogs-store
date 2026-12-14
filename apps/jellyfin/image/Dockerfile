@@ -11,13 +11,13 @@ FROM couchdogs-base:local
 RUN dnf -y install "flatpak-1.19.0^really1.18.4-1.fc45" \
     && dnf clean all
 
-# Commits read from https://dl.flathub.org/repo/refs/heads/ on 2026-11-16:
-# app/org.jellyfin.JellyfinDesktop/x86_64/stable (2.1.0-pre1, the only 2.x
-# Flathub has) and runtime/org.kde.Platform/x86_64/6.11. Flathub signs its
-# commits with GPG, so the commit pin is the content check. Update both
-# together.
-ARG JELLYFIN_COMMIT=ed6aba6d876d47f92fbe3215d5d894f0db080c191ff0a21117ae637f4173b8ed
-ARG KDE_COMMIT=fb23e178d082b117df7924f9a84710992ec233ebc007385feb85d349c4c81415
+# Commits read from https://dl.flathub.org/repo/refs/heads/ on 2026-12-14:
+# app/org.jellyfin.JellyfinDesktop/x86_64/stable (2.1.0-pre2, the stable
+# branch's published build) and runtime/org.kde.Platform/x86_64/6.11.
+# Flathub signs its commits with GPG, so the commit pin is the content check.
+# Update both together.
+ARG JELLYFIN_COMMIT=4793f9c6a7dd8940bf3829294313521850c9d17bdaedc0f989c1dcc034d42b13
+ARG KDE_COMMIT=2c059c881e5059ea801dc963cc970b83d775de03b98e9f570b31790e1f92ab5d
 RUN <<'EOF2'
 #!/bin/bash
 set -euo pipefail

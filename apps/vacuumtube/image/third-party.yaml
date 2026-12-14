@@ -2,9 +2,9 @@
 # under /opt/vacuumtube ships Electron's and Chromium's licence texts; the app's
 # own MIT text is fetched from the release tag.
 - name: VacuumTube
-  version: 2.1.0
+  version: 2.1.1
   licence: MIT
-  source: https://github.com/shy1132/VacuumTube/tree/v2.1.0
+  source: https://github.com/shy1132/VacuumTube/tree/v2.1.1
   licence_file: /usr/share/licenses/couchdogs/vacuumtube-LICENSE
   path: /opt/vacuumtube
 - name: Electron

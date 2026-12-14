@@ -4,9 +4,9 @@
 # release as the YouTube image, unpacked to resources/app so its start URL and
 # Music-only preload layer can be patched (see vacuumtube-music.patch).
 - name: VacuumTube
-  version: 2.1.0
+  version: 2.1.1
   licence: MIT
-  source: https://github.com/shy1132/VacuumTube/tree/v2.1.0
+  source: https://github.com/shy1132/VacuumTube/tree/v2.1.1
   licence_file: /usr/share/licenses/couchdogs/vacuumtube-LICENSE
   path: /opt/vacuumtube
 - name: Electron

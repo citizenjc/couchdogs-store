@@ -19,15 +19,15 @@ RUN dnf -y install \
         libXScrnSaver expat dbus-libs alsa-lib \
     && dnf clean all
 
-# v2.1.0, VacuumTube-x64.tar.gz; the hash equals the digest GitHub lists and
+# v2.1.1, VacuumTube-x64.tar.gz; the hash equals the digest GitHub lists and
 # the one apps/vacuumtube pins, so the two apps share one release tree.
 RUN <<'EOF2'
 #!/bin/bash
 set -euo pipefail
 work=$(mktemp -d)
 cd "$work"
-curl -fsSL --retry 5 -o vt.tar.gz https://github.com/shy1132/VacuumTube/releases/download/v2.1.0/VacuumTube-x64.tar.gz
-echo "34a373d6de7ade98b18516905dc6a4800c26c8c9e20a254d633cd55931f63f3f  vt.tar.gz" | sha256sum -c -
+curl -fsSL --retry 5 -o vt.tar.gz https://github.com/shy1132/VacuumTube/releases/download/v2.1.1/VacuumTube-x64.tar.gz
+echo "b1eb32589e33641defa39b06faaa908cc7b2f87ac149b8f343e4857dadd5dae4  vt.tar.gz" | sha256sum -c -
 tar xzf vt.tar.gz
 mv VacuumTube-x64 /opt/vacuumtube
 # chrome-sandbox is never used (the app runs with --no-sandbox), so it stays
@@ -65,6 +65,6 @@ COPY --chmod=755 start.sh /usr/local/bin/couchdogs-start
 # release tree; VacuumTube's own MIT text comes from its release tag. The base
 # ran the tool, but this image adds /opt/vacuumtube, so it runs again last.
 COPY --chmod=644 third-party.yaml /usr/share/licenses/couchdogs/third-party.yaml
-ADD --checksum=sha256:298749dc21f7c3747cef0f15ce93e7d2c275a47af6f860377c310858f15e315a https://raw.githubusercontent.com/shy1132/VacuumTube/v2.1.0/LICENSE /usr/share/licenses/couchdogs/vacuumtube-LICENSE
+ADD --checksum=sha256:298749dc21f7c3747cef0f15ce93e7d2c275a47af6f860377c310858f15e315a https://raw.githubusercontent.com/shy1132/VacuumTube/v2.1.1/LICENSE /usr/share/licenses/couchdogs/vacuumtube-LICENSE
 RUN couchdogs-notice
 CMD ["/usr/local/bin/couchdogs-start"]
