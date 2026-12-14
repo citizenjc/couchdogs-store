@@ -27,6 +27,17 @@ flatpak update --system -y --noninteractive --commit="$PLEX_COMMIT" tv.plex.Plex
 flatpak update --system -y --noninteractive --commit="$PLATFORM_COMMIT" org.freedesktop.Platform//23.08
 [[ $(flatpak info --system --show-commit tv.plex.PlexHTPC//stable) == "$PLEX_COMMIT" ]]
 [[ $(flatpak info --system --show-commit org.freedesktop.Platform//23.08) == "$PLATFORM_COMMIT" ]]
+
+# Plex's launcher exports LIBVA_DRIVERS_PATH=<app>/lib/dri (the string is in
+# its Plex launcher), so an --env cannot override it. Put the runtime's
+# radeonsi driver and the libraries it needs where that export looks. The
+# targets are runtime paths inside the sandbox, not paths in this build root.
+app=/var/lib/flatpak/app/tv.plex.PlexHTPC/x86_64/stable/active/files
+install -d "$app/lib/dri"
+for lib in libgallium-25.0.7.so libLLVM-17.so libdrm.so.2 libdrm_amdgpu.so.1 libdrm_intel.so.1; do
+    ln -sf "/usr/lib/x86_64-linux-gnu/GL/default/lib/$lib" "$app/lib/$lib"
+done
+ln -sf ../libgallium-25.0.7.so "$app/lib/dri/radeonsi_drv_video.so"
 EOF2
 
 COPY --chmod=755 start.sh /usr/local/bin/couchdogs-start
