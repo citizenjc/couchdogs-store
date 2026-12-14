@@ -11,7 +11,158 @@ fi
 
 # flatpak finds the app's desktop data through the system exports.
 export XDG_DATA_DIRS=/var/lib/flatpak/exports/share:/usr/local/share:/usr/share
+
+# Plex exports LIBVA_DRIVERS_PATH=<app>/lib/dri in its own launcher, so an
+# --env here cannot win. The image puts the runtime's radeonsi driver where
+# that export looks; see the Dockerfile.
+
+# The app can freeze while its main process stays alive: a host-level earlyoom
+# killed Plex's QtWebEngine zygote under memory pressure, the [Web] log stopped
+# there, and only a restart brought the picture back. Supervise it here rather
+# than leave a frame that takes no input. The renderer is the UI; the zygote
+# alone does not prove it is alive.
+POLL=${COUCHDOGS_PLEX_POLL:-5}
+MISSING_CHECKS=${COUCHDOGS_PLEX_MISSING_CHECKS:-3}
+RECOVER_WINDOW=${COUCHDOGS_PLEX_RECOVER_WINDOW:-600}
+MAX_RECOVERIES=${COUCHDOGS_PLEX_MAX_RECOVERIES:-3}
+STOP_GRACE=${COUCHDOGS_PLEX_STOP_GRACE:-5}
+
 # No --tv: Plex HTPC 1.70 does not know it ("Unknown option 'tv'") and then
 # hangs before its first window (tried on the host, every start). HTPC is the
 # TV interface and opens full screen without it.
-exec flatpak run --branch=stable --arch=x86_64 tv.plex.PlexHTPC "$@"
+PLEX_CMD=(flatpak run --branch=stable --arch=x86_64 tv.plex.PlexHTPC "$@")
+
+PIDFILE=$(mktemp)
+STATUSFILE=$(mktemp)
+plex_pid=
+watcher=
+ui_seen=0
+missing=0
+recoveries=()
+
+log() { echo "couchdogs: $*"; }
+
+# QtWebEngine's renderer keeps the zygote's command line (--type=zygote), so
+# a type label cannot tell it apart. The renderer is the QtWebEngineProc whose
+# parent is another QtWebEngineProc; the idle zygotes' parent is plex-bin.
+ui_alive() {
+    local -a pids
+    mapfile -t pids < <(ps -eo pid=,comm= | awk '$2=="QtWebEngineProc"{print $1}')
+    ((${#pids[@]})) || return 1
+    local list=" ${pids[*]} "
+    local pid ppid
+    for pid in "${pids[@]}"; do
+        ppid=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')
+        [[ -n $ppid ]] || continue
+        case "$list" in
+            *" $ppid "*) return 0 ;;
+        esac
+    done
+    return 1
+}
+
+# setsid put flatpak and everything it starts in one process group, so a
+# single group signal reaches Plex, bwrap and QtWebEngine. TERM first, then
+# KILL after the grace; the container's stop grace is 15 s.
+stop_app() {
+    local pid=${1:-}
+    [[ -n $pid ]] || return 0
+    kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
+    local i
+    for ((i = 0; i < STOP_GRACE * 10; i++)); do
+        kill -0 "$pid" 2>/dev/null || return 0
+        sleep 0.1
+    done
+    kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
+}
+
+app_pid() {
+    local pid
+    pid=$(cat "$PIDFILE" 2>/dev/null || true)
+    printf '%s\n' "${pid:-$plex_pid}"
+}
+
+on_term() {
+    trap - TERM INT
+    local pid
+    pid=$(app_pid)
+    stop_app "$pid"
+    if [[ -n ${watcher:-} ]]; then
+        wait "$watcher" 2>/dev/null || true
+    fi
+    rm -f "$PIDFILE" "$STATUSFILE"
+    exit 143
+}
+trap on_term TERM INT
+
+start_app() {
+    rm -f "$PIDFILE" "$STATUSFILE"
+    # The subshell waits on Plex and writes its exact status. The main shell
+    # never uses wait -n, so Plex and a timer exiting together cannot lose
+    # Plex's code.
+    (
+        setsid "${PLEX_CMD[@]}" &
+        child=$!
+        printf '%s\n' "$child" > "$PIDFILE"
+        if wait "$child"; then status=0; else status=$?; fi
+        printf '%s\n' "$status" > "$STATUSFILE"
+    ) &
+    watcher=$!
+    local i
+    for ((i = 0; i < 50; i++)); do
+        [[ -s $PIDFILE ]] && break
+        sleep 0.01
+    done
+    plex_pid=$(cat "$PIDFILE" 2>/dev/null || true)
+    ui_seen=0
+    missing=0
+}
+
+recover() {
+    local now count
+    now=$(date +%s)
+    local kept=()
+    for count in "${recoveries[@]}"; do
+        if ((now - count < RECOVER_WINDOW)); then
+            kept+=("$count")
+        fi
+    done
+    recoveries=("${kept[@]}")
+    local pid
+    pid=$(app_pid)
+    if ((${#recoveries[@]} >= MAX_RECOVERIES)); then
+        log "Plex UI still missing; ${#recoveries[@]} recoveries in ${RECOVER_WINDOW}s, giving up so the TV returns home"
+        stop_app "$pid"
+        if [[ -n ${watcher:-} ]]; then wait "$watcher" 2>/dev/null || true; fi
+        rm -f "$PIDFILE" "$STATUSFILE"
+        exit 1
+    fi
+    recoveries+=("$now")
+    log "Plex UI process missing for ${MISSING_CHECKS} checks; restarting Plex (${#recoveries[@]}/${MAX_RECOVERIES} in ${RECOVER_WINDOW}s)"
+    stop_app "$pid"
+    if [[ -n ${watcher:-} ]]; then wait "$watcher" 2>/dev/null || true; fi
+    start_app
+}
+
+start_app
+while :; do
+    if [[ -s $STATUSFILE ]]; then
+        status=$(cat "$STATUSFILE")
+        rm -f "$PIDFILE" "$STATUSFILE"
+        exit "$status"
+    fi
+    if ((ui_seen == 0)); then
+        if ui_alive; then
+            ui_seen=1
+        fi
+    elif ui_alive; then
+        missing=0
+    else
+        missing=$((missing + 1))
+        if ((missing >= MISSING_CHECKS)); then
+            recover
+            continue
+        fi
+    fi
+    sleep "$POLL"
+done
