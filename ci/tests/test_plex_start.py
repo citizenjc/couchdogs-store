@@ -77,7 +77,8 @@ class Plex:
         write(self.bin / "QtWebEngineProcess", FAKE_ZYGOTE)
         self.proc: subprocess.Popen | None = None
 
-    def start(self, scenario: str, max_recoveries: int = 2, exit_code: int = 0) -> subprocess.Popen:
+    def start(self, scenario: str, max_recoveries: int = 2, exit_code: int = 0,
+              poll: str = "0.05") -> subprocess.Popen:
         env = os.environ.copy()
         env.update({
             "PATH": f"{self.bin}:{env['PATH']}",
@@ -89,7 +90,7 @@ class Plex:
             "FAKE_ZYGOTE_PID": str(self.zygote_pid),
             "FAKE_SCENARIO": scenario,
             "FAKE_EXIT": str(exit_code),
-            "COUCHDOGS_PLEX_POLL": "0.05",
+            "COUCHDOGS_PLEX_POLL": poll,
             "COUCHDOGS_PLEX_MISSING_CHECKS": "3",
             "COUCHDOGS_PLEX_RECOVER_WINDOW": "60",
             "COUCHDOGS_PLEX_MAX_RECOVERIES": str(max_recoveries),
@@ -181,3 +182,25 @@ def test_restart_limit_gives_up(plex):
     assert plex.proc.returncode == 1
     assert out.count("restarting Plex") == 2
     assert "giving up" in out
+
+
+def test_sigterm_production_poll_finishes_under_two_seconds(plex):
+    plex.start("sigterm", poll="5")
+    plex.wait_for(plex.ui_pid)
+    started = time.monotonic()
+    plex.proc.send_signal(signal.SIGTERM)
+    out = plex.output()
+    elapsed = time.monotonic() - started
+    assert plex.proc.returncode == 143
+    assert elapsed < 2
+    assert "restarting Plex" not in out
+
+
+def test_normal_exit_production_poll_returns_quickly(plex):
+    plex.start("exit", exit_code=7, poll="5")
+    started = time.monotonic()
+    out = plex.output()
+    elapsed = time.monotonic() - started
+    assert plex.proc.returncode == 7
+    assert elapsed < 2
+    assert "restarting Plex" not in out

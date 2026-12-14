@@ -17,15 +17,20 @@ export XDG_DATA_DIRS=/var/lib/flatpak/exports/share:/usr/local/share:/usr/share
 # that export looks; see the Dockerfile.
 
 # The app can freeze while its main process stays alive: a host-level earlyoom
-# killed Plex's QtWebEngine zygote under memory pressure, the [Web] log stopped
-# there, and only a restart brought the picture back. Supervise it here rather
-# than leave a frame that takes no input. The renderer is the UI; the zygote
-# alone does not prove it is alive.
+# killed Plex's QtWebEngine renderer under memory pressure, the [Web] log
+# stopped there, and only a restart brought the picture back. Supervise it here
+# rather than leave a frame that takes no input. The renderer keeps the zygote's
+# command line; the idle zygotes alone do not prove it is alive.
 POLL=${COUCHDOGS_PLEX_POLL:-5}
 MISSING_CHECKS=${COUCHDOGS_PLEX_MISSING_CHECKS:-3}
 RECOVER_WINDOW=${COUCHDOGS_PLEX_RECOVER_WINDOW:-600}
 MAX_RECOVERIES=${COUCHDOGS_PLEX_MAX_RECOVERIES:-3}
 STOP_GRACE=${COUCHDOGS_PLEX_STOP_GRACE:-5}
+# Poll Plex's status file often, but the UI only every POLL. The sleep runs in
+# the background so SIGTERM interrupts wait at once; a foreground sleep would
+# hold the trap until it ended.
+TICK=$(awk -v p="$POLL" 'BEGIN { print (p < 0.2 ? p : 0.2) }')
+UI_TICKS=$(awk -v p="$POLL" -v t="$TICK" 'BEGIN { n=int(p/t); if (n < 1) n=1; print n }')
 
 # No --tv: Plex HTPC 1.70 does not know it ("Unknown option 'tv'") and then
 # hangs before its first window (tried on the host, every start). HTPC is the
@@ -36,6 +41,7 @@ PIDFILE=$(mktemp)
 STATUSFILE=$(mktemp)
 plex_pid=
 watcher=
+sleeper=
 ui_seen=0
 missing=0
 recoveries=()
@@ -84,6 +90,11 @@ app_pid() {
 
 on_term() {
     trap - TERM INT
+    if [[ -n ${sleeper:-} ]]; then
+        kill "$sleeper" 2>/dev/null || true
+        wait "$sleeper" 2>/dev/null || true
+        sleeper=
+    fi
     local pid
     pid=$(app_pid)
     stop_app "$pid"
@@ -145,24 +156,31 @@ recover() {
 }
 
 start_app
+tick=0
 while :; do
     if [[ -s $STATUSFILE ]]; then
         status=$(cat "$STATUSFILE")
         rm -f "$PIDFILE" "$STATUSFILE"
         exit "$status"
     fi
-    if ((ui_seen == 0)); then
-        if ui_alive; then
-            ui_seen=1
-        fi
-    elif ui_alive; then
-        missing=0
-    else
-        missing=$((missing + 1))
-        if ((missing >= MISSING_CHECKS)); then
-            recover
-            continue
+    if ((tick % UI_TICKS == 0)); then
+        if ((ui_seen == 0)); then
+            if ui_alive; then
+                ui_seen=1
+            fi
+        elif ui_alive; then
+            missing=0
+        else
+            missing=$((missing + 1))
+            if ((missing >= MISSING_CHECKS)); then
+                recover
+                continue
+            fi
         fi
     fi
-    sleep "$POLL"
+    tick=$((tick + 1))
+    sleep "$TICK" &
+    sleeper=$!
+    wait "$sleeper" 2>/dev/null || true
+    sleeper=
 done
