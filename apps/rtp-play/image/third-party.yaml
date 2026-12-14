@@ -5,9 +5,9 @@
 # build. The Widevine CDM is not in the image: ECS downloads it from Google at
 # first launch, under Google's Widevine terms.
 - name: RTP Play
-  version: 0.6.0
+  version: 0.6.1
   licence: MIT
-  source: https://github.com/citizenjc/couchdogs-rtp-play/tree/v0.6.0
+  source: https://github.com/citizenjc/couchdogs-rtp-play/tree/v0.6.1
   licence_file: /opt/rtp-play/app/LICENSE
   path: /opt/rtp-play
 - name: Electron for Content Security
