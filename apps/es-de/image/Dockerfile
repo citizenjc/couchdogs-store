@@ -47,7 +47,7 @@ install_appimage() {
 }
 
 # ES-DE 3.5.0, ES-DE_x64.AppImage (not the SteamDeck build), as Wildlife picks it.
-curl -fsSL --retry 5 -o es-de.AppImage https://gitlab.com/es-de/emulationstation-de/-/package_files/357718352/download
+curl -fsSL --retry 5 -o es-de.AppImage https://packages.es-de.org/release/3.5.0/ES-DE_x64.AppImage
 echo "abc2999a12385f85775bd3f986fa891c76b69df3791f7c12e4c783cf3c3630f5  es-de.AppImage" | sha256sum -c -
 install_appimage es-de.AppImage es-de es-de
 
