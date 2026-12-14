@@ -8,9 +8,9 @@
   licence_file: /opt/es-de/usr/share/es-de/LICENSE
   path: /opt/es-de
 - name: Dolphin
-  version: 2609a
+  version: 2609b
   licence: GPL-2.0-or-later
-  source: https://github.com/dolphin-emu/dolphin/tree/2609a
+  source: https://github.com/dolphin-emu/dolphin/tree/2609b
   licence_file: /usr/share/licenses/couchdogs/dolphin-COPYING
   path: /opt/dolphin-emu
 - name: PCSX2

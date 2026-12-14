@@ -51,9 +51,9 @@ curl -fsSL --retry 5 -o es-de.AppImage https://gitlab.com/es-de/emulationstation
 echo "abc2999a12385f85775bd3f986fa891c76b69df3791f7c12e4c783cf3c3630f5  es-de.AppImage" | sha256sum -c -
 install_appimage es-de.AppImage es-de es-de
 
-# Dolphin 2609a, pkgforge-dev's AppImage build (Wildlife's source).
-curl -fsSL --retry 5 -o dolphin.AppImage "https://github.com/pkgforge-dev/Dolphin-emu-AppImage/releases/download/2609a%402026-11-01_1793557796/Dolphin_Emulator-2609a-anylinux-x86_64.AppImage"
-echo "b1bb772cb5aeb26f44e005377201ea2f21ac4323c04d570a184763abb950b4e9  dolphin.AppImage" | sha256sum -c -
+# Dolphin 2609b, pkgforge-dev's AppImage build (Wildlife's source).
+curl -fsSL --retry 5 -o dolphin.AppImage "https://github.com/pkgforge-dev/Dolphin-emu-AppImage/releases/download/2609b%402026-12-02_1796196889/Dolphin_Emulator-2609b-anylinux-x86_64.AppImage"
+echo "13e43bef88014e87611ac972420ba8ad1a9d5c64a4ff1eb9693a73a66fec8022  dolphin.AppImage" | sha256sum -c -
 install_appimage dolphin.AppImage dolphin-emu dolphin-emu
 
 # PCSX2 2.8.2, the latest stable release (Wildlife takes /latest).
@@ -80,7 +80,7 @@ COPY --chmod=755 start.sh /usr/local/bin/couchdogs-start
 # emulators without one get their upstream licence at the pinned tag. The base
 # ran the tool, but this image adds the /opt folders, so it runs again last.
 COPY --chmod=644 third-party.yaml /usr/share/licenses/couchdogs/third-party.yaml
-ADD --checksum=sha256:695114256e306a5e1ca407bc6e2a11877b112328dbe990253b52f59726e01b4b https://raw.githubusercontent.com/dolphin-emu/dolphin/2609a/COPYING /usr/share/licenses/couchdogs/dolphin-COPYING
+ADD --checksum=sha256:695114256e306a5e1ca407bc6e2a11877b112328dbe990253b52f59726e01b4b https://raw.githubusercontent.com/dolphin-emu/dolphin/2609b/COPYING /usr/share/licenses/couchdogs/dolphin-COPYING
 ADD --checksum=sha256:8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903 https://raw.githubusercontent.com/PCSX2/pcsx2/v2.8.2/COPYING.GPLv3 /usr/share/licenses/couchdogs/pcsx2-COPYING.GPLv3
 ADD --checksum=sha256:1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5 https://raw.githubusercontent.com/cemu-project/Cemu/v2.6/LICENSE.txt /usr/share/licenses/couchdogs/cemu-LICENSE.txt
 RUN couchdogs-notice
