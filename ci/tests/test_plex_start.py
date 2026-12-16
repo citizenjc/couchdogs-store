@@ -3,12 +3,14 @@
 A live Plex tree showed what the earlier check missed: the renderer keeps the
 zygote's command line (--type=zygote), so a type label cannot tell it apart.
 The renderer is the QtWebEngineProc whose parent is another QtWebEngineProc;
-the idle zygotes' parent is plex-bin. These tests fake exactly that tree with
-flatpak, a zygote and a renderer in a temporary PATH.
+the idle zygotes' parent is plex-bin. These tests fake that tree with flatpak,
+a zygote and a renderer in a temporary PATH. The zygote is Python so a killed
+renderer stays a zombie until the zygote is stopped.
 """
 import os
 import signal
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -33,10 +35,23 @@ echo "$count" > "$FAKE_STATE/count"
 if [ "$FAKE_SCENARIO" = exit ]; then
     exit "${FAKE_EXIT:-0}"
 fi
+if [ "$FAKE_SCENARIO" = stubborn ]; then
+    if [ "$count" -eq 1 ]; then
+        "$FAKE_BIN/stubborn" &
+        echo $! > "$FAKE_STATE/stubborn_pid"
+        trap 'exit 0' TERM
+    else
+        if [ -f "$FAKE_STATE/stubborn_pid" ] && kill -0 "$(cat "$FAKE_STATE/stubborn_pid")" 2>/dev/null; then
+            echo 1 > "$FAKE_STATE/run2_saw_stubborn"
+        else
+            echo 0 > "$FAKE_STATE/run2_saw_stubborn"
+        fi
+    fi
+fi
 "$FAKE_BIN/QtWebEngineProcess" --type=zygote &
 zygote=$!
 echo "$zygote" > "$FAKE_ZYGOTE_PID"
-if [ "$FAKE_SCENARIO" = ui ] && [ "$count" -ge 2 ]; then
+if { [ "$FAKE_SCENARIO" = ui ] || [ "$FAKE_SCENARIO" = stubborn ]; } && [ "$count" -ge 2 ]; then
     sleep 0.3
     kill "$zygote" 2>/dev/null || true
     [ -f "$FAKE_UI_PID" ] && kill "$(cat "$FAKE_UI_PID")" 2>/dev/null || true
@@ -49,16 +64,28 @@ fi
 while :; do sleep 1; done
 """
 
-FAKE_ZYGOTE = """#!/bin/bash
-set -u
-# The same executable plays both roles, as QtWebEngine's fork does: the
-# renderer keeps the zygote's command line, so only its parent tells them
-# apart.
-if [ "${1:-}" = "--type=renderer" ]; then
-    while :; do sleep 1; done
-fi
-"$FAKE_BIN/QtWebEngineProcess" --type=renderer &
-echo $! > "$FAKE_UI_PID"
+FAKE_ZYGOTE = """#!PYTHON
+import os
+import subprocess
+import sys
+import time
+
+if "--type=renderer" in sys.argv:
+    while True:
+        time.sleep(1)
+
+child = subprocess.Popen([
+    os.path.join(os.environ["FAKE_BIN"], "QtWebEngineProcess"),
+    "--type=renderer",
+])
+with open(os.environ["FAKE_UI_PID"], "w") as f:
+    f.write(str(child.pid))
+while True:
+    time.sleep(1)
+"""
+
+FAKE_STUBBORN = """#!/bin/bash
+trap '' TERM
 while :; do sleep 1; done
 """
 
@@ -73,8 +100,10 @@ class Plex:
         self.log = tmp_path / "out"
         self.ui_pid = self.state / "ui_pid"
         self.zygote_pid = self.state / "zygote_pid"
+        self.stubborn_pid = self.state / "stubborn_pid"
         write(self.bin / "flatpak", FAKE_FLATPAK)
-        write(self.bin / "QtWebEngineProcess", FAKE_ZYGOTE)
+        write(self.bin / "QtWebEngineProcess", FAKE_ZYGOTE.replace("PYTHON", sys.executable))
+        write(self.bin / "stubborn", FAKE_STUBBORN)
         self.proc: subprocess.Popen | None = None
 
     def start(self, scenario: str, max_recoveries: int = 2, exit_code: int = 0,
@@ -123,7 +152,7 @@ class Plex:
         if self.proc is not None and self.proc.poll() is None:
             self.proc.kill()
             self.proc.wait()
-        for path in (self.ui_pid, self.zygote_pid):
+        for path in (self.ui_pid, self.zygote_pid, self.stubborn_pid):
             if not path.exists():
                 continue
             try:
@@ -160,6 +189,20 @@ def test_killed_renderer_restarts_once_then_exits(plex):
     assert (plex.state / "count").read_text().strip() == "2"
 
 
+def test_zombie_renderer_counts_as_missing(plex):
+    plex.start("ui")
+    plex.wait_for(plex.ui_pid)
+    time.sleep(0.3)
+    renderer = int(plex.ui_pid.read_text())
+    os.kill(renderer, signal.SIGKILL)
+    time.sleep(0.1)
+    stat = Path(f"/proc/{renderer}/stat").read_text()
+    assert stat.rsplit(")", 1)[1].split()[0] == "Z"
+    out = plex.output()
+    assert plex.proc.returncode == 0
+    assert out.count("restarting Plex") == 1
+
+
 def test_sigterm_stops_plex_promptly(plex):
     plex.start("sigterm")
     plex.wait_for(plex.ui_pid)
@@ -182,6 +225,35 @@ def test_restart_limit_gives_up(plex):
     assert plex.proc.returncode == 1
     assert out.count("restarting Plex") == 2
     assert "giving up" in out
+
+
+def test_recovery_waits_for_stubborn_child(plex):
+    plex.start("stubborn")
+    plex.wait_for(plex.state / "stubborn_pid")
+    plex.wait_for(plex.ui_pid)
+    stubborn = int((plex.state / "stubborn_pid").read_text())
+    time.sleep(0.3)
+    os.kill(int(plex.ui_pid.read_text()), signal.SIGKILL)
+    out = plex.output()
+    assert plex.proc.returncode == 0
+    assert out.count("restarting Plex") == 1
+    assert (plex.state / "run2_saw_stubborn").read_text().strip() == "0"
+    with pytest.raises(ProcessLookupError):
+        os.kill(stubborn, 0)
+
+
+def test_stop_waits_for_stubborn_child(plex):
+    plex.start("stubborn")
+    plex.wait_for(plex.state / "stubborn_pid")
+    plex.wait_for(plex.ui_pid)
+    stubborn = int((plex.state / "stubborn_pid").read_text())
+    plex.proc.send_signal(signal.SIGTERM)
+    out = plex.output()
+    assert plex.proc.returncode == 143
+    assert "restarting Plex" not in out
+    with pytest.raises(ProcessLookupError):
+        os.kill(stubborn, 0)
+    assert (plex.state / "count").read_text().strip() == "1"
 
 
 def test_sigterm_production_poll_finishes_under_two_seconds(plex):

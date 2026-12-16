@@ -53,7 +53,9 @@ log() { echo "couchdogs: $*"; }
 # parent is another QtWebEngineProc; the idle zygotes' parent is plex-bin.
 ui_alive() {
     local -a pids
-    mapfile -t pids < <(ps -eo pid=,comm= | awk '$2=="QtWebEngineProc"{print $1}')
+    # A zombie renderer is a dead one; ignore state Z when deciding whether
+    # the UI process tree is still alive.
+    mapfile -t pids < <(ps -eo pid=,stat=,comm= | awk '$3=="QtWebEngineProc" && substr($2,1,1)!="Z" {print $1}')
     ((${#pids[@]})) || return 1
     local list=" ${pids[*]} "
     local pid ppid
@@ -68,18 +70,42 @@ ui_alive() {
 }
 
 # setsid put flatpak and everything it starts in one process group, so a
-# single group signal reaches Plex, bwrap and QtWebEngine. TERM first, then
-# KILL after the grace; the container's stop grace is 15 s.
+# single group signal reaches Plex, bwrap and QtWebEngine. Wait for the whole
+# group, not just its leader: bwrap can exit on TERM while Plex is still
+# alive. TERM first, then KILL the group after the grace.
 stop_app() {
     local pid=${1:-}
     [[ -n $pid ]] || return 0
-    kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
+    kill -TERM -- "-$pid" 2>/dev/null || true
     local i
     for ((i = 0; i < STOP_GRACE * 10; i++)); do
-        kill -0 "$pid" 2>/dev/null || return 0
+        kill -0 -- "-$pid" 2>/dev/null || return 0
         sleep 0.1
     done
-    kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
+    kill -KILL -- "-$pid" 2>/dev/null || true
+    for ((i = 0; i < 50; i++)); do
+        kill -0 -- "-$pid" 2>/dev/null || return 0
+        sleep 0.1
+    done
+    return 1
+}
+
+# Any Plex process outside the stopped group would overlap the next instance.
+# KILL them and say so before starting Plex again.
+kill_stragglers() {
+    local -a pids
+    mapfile -t pids < <(ps -eo pid=,comm= | awk '$2=="Plex" || $2=="plex-bin" || $2=="QtWebEngineProc" {print $1}')
+    ((${#pids[@]})) || return 0
+    log "killing leftover Plex process(es): ${pids[*]}"
+    kill -KILL "${pids[@]}" 2>/dev/null || true
+    local i
+    for ((i = 0; i < 50; i++)); do
+        mapfile -t pids < <(ps -eo pid=,comm= | awk '$2=="Plex" || $2=="plex-bin" || $2=="QtWebEngineProc" {print $1}')
+        ((${#pids[@]})) || return 0
+        sleep 0.1
+    done
+    log "Plex process(es) still present after KILL: ${pids[*]}"
+    return 1
 }
 
 app_pid() {
@@ -97,7 +123,7 @@ on_term() {
     fi
     local pid
     pid=$(app_pid)
-    stop_app "$pid"
+    stop_app "$pid" || true
     if [[ -n ${watcher:-} ]]; then
         wait "$watcher" 2>/dev/null || true
     fi
@@ -143,15 +169,19 @@ recover() {
     pid=$(app_pid)
     if ((${#recoveries[@]} >= MAX_RECOVERIES)); then
         log "Plex UI still missing; ${#recoveries[@]} recoveries in ${RECOVER_WINDOW}s, giving up so the TV returns home"
-        stop_app "$pid"
+        stop_app "$pid" || true
         if [[ -n ${watcher:-} ]]; then wait "$watcher" 2>/dev/null || true; fi
         rm -f "$PIDFILE" "$STATUSFILE"
         exit 1
     fi
     recoveries+=("$now")
     log "Plex UI process missing for ${MISSING_CHECKS} checks; restarting Plex (${#recoveries[@]}/${MAX_RECOVERIES} in ${RECOVER_WINDOW}s)"
-    stop_app "$pid"
+    stop_app "$pid" || true
     if [[ -n ${watcher:-} ]]; then wait "$watcher" 2>/dev/null || true; fi
+    if ! kill_stragglers; then
+        log "could not clear Plex processes; not starting another instance"
+        exit 1
+    fi
     start_app
 }
 
