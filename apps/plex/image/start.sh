@@ -185,6 +185,52 @@ recover() {
     start_app
 }
 
+# Playback froze for a fraction of a second when Plex's sound ran dry ("Audio
+# device underrun detected" in its log, frames dropped at the same moment). Too
+# little sound buffered is the likely cause, so keep more ready. Each key is
+# added only if no line mentions it, active or commented out: the user's choice
+# wins. New lines go at the top, because appended ones would land inside a
+# user's last [profile]. A failure here only logs; Plex must start regardless.
+MPV_CONF=$HOME/.var/app/tv.plex.PlexHTPC/data/plex/mpv.conf
+
+ensure_mpv_buffers() {
+    local conf=$MPV_CONF dir tmp key line
+    local -a add=()
+    dir=$(dirname -- "$conf")
+    if [[ -L $conf ]]; then
+        log "mpv.conf is a symlink; leaving it alone"
+        return 0
+    fi
+    if [[ -e $conf && ( ! -f $conf || ! -w $conf ) ]]; then
+        log "mpv.conf is not a writable file; leaving it alone"
+        return 0
+    fi
+    if [[ ! -e $conf ]]; then
+        mkdir -p -- "$dir" || return 1
+        : > "$conf" || return 1
+    fi
+    for line in "pulse-buffer=500" "audio-buffer=1.0"; do
+        key=${line%%=*}
+        if ! grep -Eq "^[[:space:]]*#*[[:space:]]*(--)?${key}[[:space:]]*=" "$conf"; then
+            add+=("$line")
+        fi
+    done
+    ((${#add[@]})) || return 0
+    tmp=$(mktemp -- "$dir/.mpv.conf.XXXXXX") || return 1
+    {
+        echo "# Couchdogs: keep more sound ready, so playback is less likely to freeze briefly." &&
+            echo "# Change a line or put # before it to choose differently; it is not added back." &&
+            printf '%s\n' "${add[@]}" && cat -- "$conf"
+    } > "$tmp" || { rm -f -- "$tmp"; return 1; }
+    chmod --reference="$conf" -- "$tmp" 2>/dev/null || true
+    chown --reference="$conf" -- "$tmp" 2>/dev/null || true
+    mv -f -- "$tmp" "$conf" || { rm -f -- "$tmp"; return 1; }
+}
+
+if ! ensure_mpv_buffers; then
+    log "could not update mpv.conf; starting Plex without it"
+fi
+
 start_app
 tick=0
 while :; do

@@ -104,6 +104,7 @@ class Plex:
         write(self.bin / "flatpak", FAKE_FLATPAK)
         write(self.bin / "QtWebEngineProcess", FAKE_ZYGOTE.replace("PYTHON", sys.executable))
         write(self.bin / "stubborn", FAKE_STUBBORN)
+        self.conf = tmp_path / ".var/app/tv.plex.PlexHTPC/data/plex/mpv.conf"
         self.proc: subprocess.Popen | None = None
 
     def start(self, scenario: str, max_recoveries: int = 2, exit_code: int = 0,
@@ -112,6 +113,7 @@ class Plex:
         env.update({
             "PATH": f"{self.bin}:{env['PATH']}",
             "DISPLAY": ":0",
+            "HOME": str(self.tmp),
             "FAKE_BIN": str(self.bin),
             "FAKE_STATE": str(self.state),
             "FAKE_LOG": str(self.log),
@@ -276,3 +278,61 @@ def test_normal_exit_production_poll_returns_quickly(plex):
     assert plex.proc.returncode == 7
     assert elapsed < 2
     assert "restarting Plex" not in out
+
+
+SAMPLE = "# This is a sample mpv.conf file."
+
+
+def options(text: str) -> list[str]:
+    return [line for line in text.splitlines() if line and not line.startswith("#")]
+
+
+def run_with_conf(plex, text: str | None) -> str:
+    if text is not None:
+        plex.conf.parent.mkdir(parents=True, exist_ok=True)
+        plex.conf.write_text(text)
+    plex.start("exit")
+    plex.output()
+    assert plex.proc.returncode == 0
+    return plex.conf.read_text()
+
+
+@pytest.mark.parametrize("before, added", [
+    (None, ["pulse-buffer=500", "audio-buffer=1.0"]),
+    (SAMPLE, ["pulse-buffer=500", "audio-buffer=1.0"]),
+    ("pulse-buffer = 80\n", ["audio-buffer=1.0"]),
+    ("--audio-buffer=0.5\n", ["pulse-buffer=500"]),
+    ("#pulse-buffer=500\n", ["audio-buffer=1.0"]),
+    ("volume=50\n[loud]\nvolume=90", ["pulse-buffer=500", "audio-buffer=1.0"]),
+    ("pulse-buffer=80\naudio-buffer=0.3\n", []),
+])
+def test_sound_buffers_go_first_and_keep_the_users_lines(plex, before, added):
+    after = run_with_conf(plex, before)
+    assert after.endswith(before or "")
+    assert options(after.removesuffix(before or "")) == added
+    assert run_with_conf(plex, None) == after
+
+
+def test_sound_buffers_keep_the_file_mode(plex):
+    plex.conf.parent.mkdir(parents=True)
+    plex.conf.write_text(SAMPLE)
+    plex.conf.chmod(0o600)
+    run_with_conf(plex, None)
+    assert plex.conf.stat().st_mode & 0o777 == 0o600
+    assert [p.name for p in plex.conf.parent.iterdir()] == ["mpv.conf"]
+
+
+def test_unwritable_and_symlinked_conf_still_start_plex(plex):
+    plex.conf.parent.mkdir(parents=True)
+    target = plex.tmp / "mine.conf"
+    target.write_text(SAMPLE)
+    plex.conf.symlink_to(target)
+    assert run_with_conf(plex, None) == SAMPLE
+    plex.conf.unlink()
+    plex.conf.write_text(SAMPLE)
+    plex.conf.parent.chmod(0o500)
+    try:
+        assert run_with_conf(plex, None) == SAMPLE
+    finally:
+        plex.conf.parent.chmod(0o700)
+    assert (plex.state / "count").read_text().strip() == "2"
