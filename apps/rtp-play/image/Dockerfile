@@ -42,9 +42,9 @@ EOF2
 # The app's release asset, built by scripts/release.sh in citizenjc/couchdogs-rtp-play
 # (reproducible: the same commit gives the same sha256). A new app release means
 # a new version, URL and hash here.
-ARG RTP_PLAY_VERSION=0.6.1
-ARG RTP_PLAY_URL=https://github.com/citizenjc/couchdogs-rtp-play/releases/download/v0.6.1/couchdogs-rtp-play-0.6.1.tar.gz
-ARG RTP_PLAY_SHA256=2e9948330e7aef720051b06f1d95cb5063946e997d0cca8eb9ff2bae3a876fb5
+ARG RTP_PLAY_VERSION=0.6.2
+ARG RTP_PLAY_URL=https://github.com/citizenjc/couchdogs-rtp-play/releases/download/v0.6.2/couchdogs-rtp-play-0.6.2.tar.gz
+ARG RTP_PLAY_SHA256=84212fb93cd21149dae4ff3ff5d70dc87e77dc466a290f148cb48b6c5c488501
 RUN <<'EOF2'
 #!/bin/bash
 set -euo pipefail
