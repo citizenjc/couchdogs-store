@@ -56,6 +56,15 @@ RUN dnf -y install gamescope-3.16.29-1.fc45 \
     && dnf clean all \
     && setcap -r /usr/bin/gamescope
 
+# Mesa 26.3.2 broke the nested Gamescope: it exits at start with
+# "vulkan_make_output failed" (AMD Polaris, RADV; 2026-12-25), so Steam never
+# opened. Fedora 45's release version works. 64- and 32-bit must match. Try
+# the current Mesa again when the Gamescope pin moves.
+RUN dnf -y downgrade 'mesa-*-26.2.3-1.fc45' \
+    && dnf clean all \
+    && [ "$(rpm -qa --qf '%{VERSION}-%{RELEASE}\n' 'mesa-*' | sort -u)" = 26.2.3-1.fc45 ] \
+    && rpm -q mesa-vulkan-drivers.x86_64 mesa-vulkan-drivers.i686
+
 COPY --chmod=755 start.sh /usr/local/bin/couchdogs-start
 COPY --chmod=755 keep-big-picture /usr/local/bin/keep-big-picture
 COPY --chmod=755 tag-input-display /usr/local/bin/tag-input-display
