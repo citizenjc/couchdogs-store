@@ -23,8 +23,10 @@ RUN <<'EOF2'
 set -euo pipefail
 flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install --system -y --noninteractive flathub org.jellyfin.JellyfinDesktop//stable
-flatpak update --system -y --noninteractive --commit="$JELLYFIN_COMMIT" org.jellyfin.JellyfinDesktop//stable
-flatpak update --system -y --noninteractive --commit="$KDE_COMMIT" org.kde.Platform//6.11
+# Without static deltas: Flathub does not keep them for older commits. In CI
+# one broke off mid-download and the other was gone (404), 2026-12-26.
+flatpak update --system -y --noninteractive --no-static-deltas --commit="$JELLYFIN_COMMIT" org.jellyfin.JellyfinDesktop//stable
+flatpak update --system -y --noninteractive --no-static-deltas --commit="$KDE_COMMIT" org.kde.Platform//6.11
 [[ $(flatpak info --system --show-commit org.jellyfin.JellyfinDesktop//stable) == "$JELLYFIN_COMMIT" ]]
 [[ $(flatpak info --system --show-commit org.kde.Platform//6.11) == "$KDE_COMMIT" ]]
 EOF2
