@@ -23,7 +23,9 @@ RUN <<'EOF2'
 set -euo pipefail
 flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install --system -y --noninteractive flathub org.jellyfin.JellyfinDesktop//stable
-flatpak update --system -y --noninteractive --commit="$JELLYFIN_COMMIT" org.jellyfin.JellyfinDesktop//stable
+# Without static deltas: Flathub's delta for this commit broke off mid-download
+# in CI every time (HTTP/2 stream error, 2026-12-26).
+flatpak update --system -y --noninteractive --no-static-deltas --commit="$JELLYFIN_COMMIT" org.jellyfin.JellyfinDesktop//stable
 flatpak update --system -y --noninteractive --commit="$KDE_COMMIT" org.kde.Platform//6.11
 [[ $(flatpak info --system --show-commit org.jellyfin.JellyfinDesktop//stable) == "$JELLYFIN_COMMIT" ]]
 [[ $(flatpak info --system --show-commit org.kde.Platform//6.11) == "$KDE_COMMIT" ]]
