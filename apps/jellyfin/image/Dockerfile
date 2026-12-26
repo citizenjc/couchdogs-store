@@ -8,7 +8,8 @@
 FROM couchdogs-base:local
 
 # Fedora's version string really is "1.19.0^really1.18.4" (a rollback build).
-RUN dnf -y install "flatpak-1.19.0^really1.18.4-1.fc45" \
+# xwininfo reads the screen's size for the scale in start.sh.
+RUN dnf -y install "flatpak-1.19.0^really1.18.4-1.fc45" xwininfo \
     && dnf clean all
 
 # Commits read from https://dl.flathub.org/repo/refs/heads/ on 2026-12-14:
